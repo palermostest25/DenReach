@@ -17,14 +17,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift test
-  apple:
-    name: Mac host and iOS app
+  host:
+    name: Mac host, end to end
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: brew install --quiet xcodegen && scripts/generate-project.sh
-      - name: Core tests
-        run: swift test
       - run: scripts/build.sh host Debug
+      - name: Drive a real TextEdit window
+        run: LOCK=1 scripts/mac-e2e.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac-e2e, path: build/e2e }
+  ios:
+    name: iPhone and iPad app
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install --quiet xcodegen && scripts/generate-project.sh
       - run: scripts/build.sh ios

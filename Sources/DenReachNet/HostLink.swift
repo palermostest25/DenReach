@@ -29,6 +29,9 @@ public final class HostLink: @unchecked Sendable {
     private var pinger: Task<Void, Never>?
     private var pingSent: Date?
     private var _roundTrip: TimeInterval?
+    private var handler: (@Sendable (Message) -> Void)?
+    /// Replaces the `onMessage` given to `open`.
+    public func setMessageHandler(_ f: @escaping @Sendable (Message) -> Void) { lock.withLock { handler = f } }
     public var roundTrip: TimeInterval? { lock.withLock { _roundTrip } }
 
     private init(connection: FrameConnection, welcome: Welcome) { self.connection = connection; self.welcome = welcome }
@@ -95,7 +98,7 @@ public final class HostLink: @unchecked Sendable {
             else { k?.resume(returning: m) }
             return
         }
-        onMessage(m)
+        if let h = lock.withLock({ handler }) { h(m) } else { onMessage(m) }
     }
 
     private func startPinging() {
