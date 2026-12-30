@@ -118,6 +118,8 @@ final class RTCSender: NSObject, VideoSender, RTCPeerConnectionDelegate, @unchec
     private let source: RTCVideoSource, capturer: RTCVideoCapturer
     private var pc: RTCPeerConnection?
     private var early: [RTCIceCandidate] = [], answered = false
+    /// The phone can receive now. Anything sent earlier was lost.
+    var onReady: (() -> Void)?
 
     init?(out: StreamOutput, stream: Int, kbps: Int, fps: Int) {
         self.out = out; self.stream = stream
@@ -171,7 +173,7 @@ final class RTCSender: NSObject, VideoSender, RTCPeerConnectionDelegate, @unchec
     func peerConnection(_ p: RTCPeerConnection, didAdd s: RTCMediaStream) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove s: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ p: RTCPeerConnection) {}
-    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) {}
+    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) { if s == .connected { onReady?() } }
     func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceGatheringState) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
     func peerConnection(_ p: RTCPeerConnection, didOpen d: RTCDataChannel) {}

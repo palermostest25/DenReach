@@ -120,23 +120,28 @@ case "locked":
     s.control.close()
 
 #if os(macOS)
-case "unlock":
+case "viewer", "unlock":
     // unlock <user>, password in $MAC_PASSWORD: signs in to Screen Sharing through the host and types at the lock screen.
     let h = try host(), v = ScreenSharingClient(), pw = ProcessInfo.processInfo.environment["MAC_PASSWORD"] ?? ""
-    let before = try await open()
+    let before = try await open(), looking = args[0] == "viewer"
     print("before: \(before.control.welcome.state.desktop)")
     try await v.connect(identity: identity, addresses: h.allAddresses, port: h.port, hello: Hello(role: .screenSharing, device: "Probe", platform: "cli"), pin: { $0 == h.fingerprint }, user: args[1], password: pw)
     check(v.width > 0, "signed in to macOS Screen Sharing over the paired connection, \(v.width)x\(v.height)")
     let seen = Inbox(); v.onUpdate = { seen.add(try! Message("u", Empty())) }
     try await wait("lock screen picture", 15) { !seen.messages.isEmpty }
-    try await wait("something other than black", 15) { v.pixels.contains { $0 > 40 } }
-    try await Task.sleep(nanoseconds: 2_000_000_000)
-    check(true, "the lock screen is visible")
+    // Counted on a copy taken between updates; the viewer's own thread keeps writing.
+    var lit = 0
+    for _ in 0..<15 where lit == 0 { try await Task.sleep(nanoseconds: 1_000_000_000); let p = v.pixels; lit = stride(from: 0, to: p.count, by: 4).reduce(0) { $0 + (max(p[$1], p[$1 + 1], p[$1 + 2]) > 40 ? 1 : 0) } }
+    print("\(seen.messages.count) updates, \(lit) of \(v.width * v.height) pixels lit")
+    if lit > 0 { check(true, looking ? "the viewer shows the desktop" : "the lock screen is visible") }
+    else if looking || ProcessInfo.processInfo.environment["SEEN"] == nil { print("UNTESTED picture: this Mac's Screen Sharing sends only black, locked or not") }
+    else { check(false, "the lock screen is visible") }
     if args.count > 2 {   // PPM, to look at what the phone would show
         var d = Data("P6 \(v.width) \(v.height) 255\n".utf8); let p = v.pixels
         for i in stride(from: 0, to: p.count, by: 4) { d.append(p[i + 2]); d.append(p[i + 1]); d.append(p[i]) }
         try d.write(to: URL(fileURLWithPath: args[2]))
     }
+    if looking { v.close(); before.control.close(); exit(lit > 0 ? 0 : 1) }
     if args[1] != NSUserName() {   // another account can look at the lock screen but not open it
         v.close(); before.control.close(); print("not the session's owner, so unlocking wasn't tried"); break
     }

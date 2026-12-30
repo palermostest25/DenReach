@@ -81,13 +81,14 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         t.setEventHandler { [weak self] in
             guard let self, let b = self.last, Date().timeIntervalSince(self.lastFrame) > 0.09 else { return }
             self.repeats += 1
-            if self.repeats <= 8 || self.repeats % 10 == 0 { self.sender.send(b, revision: self.geometry.revision) }
+            if self.repeats <= 12 || self.repeats % 10 == 0 { self.sender.send(b, revision: self.geometry.revision) }
         }
         t.resume(); repeater = t
         let w = DispatchSource.makeTimerSource(queue: watchQueue)
         w.schedule(deadline: .now() + 0.05, repeating: 0.2)
         w.setEventHandler { [weak self] in self?.watch() }
         w.resume(); watcher = w
+        (sender as? RTCSender)?.onReady = { [weak self] in self?.refresh() }
         if let r = sender as? RTCSender { queue.asyncAfter(deadline: .now() + 0.01) { r.offer() } }
     }
 

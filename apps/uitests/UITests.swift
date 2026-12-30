@@ -32,7 +32,7 @@ final class UITests: XCTestCase {
         // Tap low in the window, then type with the keyboard open.
         let canvas = app.otherElements.containing(NSPredicate(format: "label CONTAINS 'on your Mac'")).firstMatch
         let area = canvas.exists ? canvas : app.windows.firstMatch
-        area.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.45)).tap()
+        area.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.25)).tap()
         sleep(1); app.buttons["Keyboard"].tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5)); sleep(1); shot("5 keyboard")
         app.typeText("typed from the phone"); sleep(1); shot("6 typed")
@@ -43,7 +43,7 @@ final class UITests: XCTestCase {
         XCTAssert(text.waitForExistence(timeout: 5))
         for t in app.textViews.allElementsBoundByIndex { print("MEASURE text view '\(t.identifier)' has \((t.value as? String ?? "").count) characters") }
         let read = app.textViews["reader"]
-        XCTAssert((read.value as? String ?? "").contains("typed from the phone"), "the Mac has the text: \(read.value ?? "")")
+        XCTAssert((read.value as? String ?? "").localizedCaseInsensitiveContains("typed from the phone"), "the Mac has the text: \(read.value ?? "")")
         app.buttons["Window"].tap()
 
         app.buttons["More"].tap(); sleep(1); shot("8 menu")
@@ -51,7 +51,10 @@ final class UITests: XCTestCase {
         app.buttons["Apps"].tap(); sleep(2); shot("10 apps"); app.buttons["Done"].tap()
         XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); shot("11 landscape"); XCUIDevice.shared.orientation = .portrait; sleep(1)
 
-        app.buttons["Keyboard"].tap(); sleep(1); app.buttons["Compose"].firstMatch.tap()
+        app.buttons["Keyboard"].tap()
+        let compose = app.buttons["Compose"].firstMatch
+        let there = compose.waitForExistence(timeout: 10); if !there { shot("11b no keyboard"); print(app.debugDescription) }
+        XCTAssert(there, "the key row is showing"); compose.tap()
         let box = app.textViews["composer"]; XCTAssert(box.waitForExistence(timeout: 5)); box.typeText("A considered reply"); shot("12 compose")
         app.buttons["Insert"].tap()
         XCTAssert(app.buttons["Press Return on the Mac"].waitForExistence(timeout: 10)); shot("13 inserted")

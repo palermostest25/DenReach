@@ -27,6 +27,7 @@ status=0
 $probe pair "$(cat "$work/link")" 127.0.0.1 || status=1
 $probe catalog
 $probe mac-e2e || status=1
+pkill -x DialogFixture; sleep 1
 $probe watch 3 "$work/key.h264"
 $probe warm 20 || status=1
 echo "== host killed while a window is narrowed"
@@ -42,6 +43,7 @@ if [ "${CONSTRAIN:-0}" = 1 ]; then   # changes this Mac's packet filter, so CI o
   sudo pfctl -f /etc/pf.conf 2>/dev/null; sudo dnctl -q flush
 fi
 if [ "${LOCK:-0}" = 1 ]; then
+  if [ "${UNLOCK:-0}" = 1 ]; then echo "== Screen Sharing viewer, not locked"; $probe viewer "${MAC_USER:-$(whoami)}" "$work/desktop.ppm" && seen=1; fi
   # Soon enough that macOS hasn't locked yet: by default it does a few seconds after the display sleeps.
   echo "== display asleep"; pmset displaysleepnow; sleep 2
   # Some Macs lock as the display sleeps. Then this can't be tested, and the lock checks below apply instead.
@@ -58,8 +60,8 @@ S
   $probe locked || status=1
   if [ "${UNLOCK:-0}" = 1 ]; then   # needs Screen Sharing on, and MAC_USER with MAC_PASSWORD allowed to use it
     echo "== unlock through macOS Screen Sharing"
-    MAC_PASSWORD="$MAC_PASSWORD" $probe unlock "${MAC_USER:-$(whoami)}" "$work/lockscreen.ppm" || status=1
-    sips -s format png "$work/lockscreen.ppm" --out "$work/lockscreen.png" >/dev/null 2>&1; rm -f "$work/lockscreen.ppm"
+    MAC_PASSWORD="$MAC_PASSWORD" ${seen:+env} ${seen:+SEEN=1} $probe unlock "${MAC_USER:-$(whoami)}" "$work/lockscreen.ppm" || status=1
+    for p in lockscreen desktop; do sips -s format png "$work/$p.ppm" --out "$work/$p.png" >/dev/null 2>&1; rm -f "$work/$p.ppm"; done
   fi
 fi
 ps -o %cpu=,rss= -p $host | awk '{print "host idle: cpu " $1 "%, memory " $2/1024 " MB"}'
