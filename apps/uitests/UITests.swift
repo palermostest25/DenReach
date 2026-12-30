@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// Runs the real app against the real host on this Mac. scripts/ios-e2e.sh sets both up.
@@ -6,6 +7,23 @@ final class UITests: XCTestCase {
     func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     /// A CI Mac can take many seconds to draw the next screen.
     func tap(_ e: XCUIElement, line: UInt = #line) { XCTAssert(e.waitForExistence(timeout: 30), "\(e) should be there", line: line); e.tap() }
+
+    /// Waits for words to be visible on the screen itself. Quick Look draws from another process, so only the picture can prove it.
+    func see(_ words: String, within s: Double) -> Bool {
+        let began = Date()
+        while Date().timeIntervalSince(began) < s {
+            let q = VNRecognizeTextRequest(); q.recognitionLevel = .accurate
+            #if targetEnvironment(simulator)
+            q.usesCPUOnly = true
+            #endif
+            if let i = XCUIScreen.main.screenshot().image.cgImage { do { try VNImageRequestHandler(cgImage: i).perform([q]) } catch { print("MEASURE reading the screen failed: \(error)") } }
+            if (q.results ?? []).contains(where: { $0.topCandidates(1).first?.string.localizedCaseInsensitiveContains(words) == true }) {
+                print("MEASURE saw '\(words)' after \(Date().timeIntervalSince(began)) s"); return true
+            }
+            sleep(1)
+        }
+        return false
+    }
 
     func testCheckAndReply() throws {
         continueAfterFailure = false
@@ -65,10 +83,12 @@ final class UITests: XCTestCase {
         tap(app.buttons["Look first"]); sleep(1)
 
         XCUIDevice.shared.press(.home); sleep(2); app.activate()
-        XCTAssert(app.buttons["Keyboard"].waitForExistence(timeout: 20), "comes back to the same window"); sleep(3); shot("14 resumed")
+        XCTAssert(app.buttons["Keyboard"].waitForExistence(timeout: 20), "comes back to the same window")
+        let back = see("quick brown", within: 60); shot("14 resumed"); XCTAssert(back, "the picture comes back")
         tap(app.buttons["More"]); tap(app.buttons["Disconnect"])
         XCTAssert(app.buttons["Files"].waitForExistence(timeout: 30)); tap(app.buttons["Files"])
         let file = app.buttons.containing(NSPredicate(format: "label CONTAINS 'export.txt'")).firstMatch
-        XCTAssert(file.waitForExistence(timeout: 30)); shot("15 files"); file.tap(); sleep(3); shot("16 preview")
+        XCTAssert(file.waitForExistence(timeout: 30)); shot("15 files"); file.tap()
+        let shown = see("export from the Mac", within: 60); shot("16 preview"); XCTAssert(shown, "the file's own words are on the screen")
     }
 }
