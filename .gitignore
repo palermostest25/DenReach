@@ -8,3 +8,5 @@ xcuserdata/
 local.properties
 *.apk
 *.dmg
+apps/*.xcodeproj/
+apps/config/*-Info.plist

@@ -64,12 +64,9 @@ final class FixtureStream: HostStream, @unchecked Sendable {
         out.event(T.focus, Focus(stream: id, rect: editor, editable: true, secure: false))
         pump = Task { [weak b] in
             guard let units = b?.video, !units.isEmpty else { return }
-            var i = 0, needKey = true
+            var i = 0
             while !Task.isCancelled {
-                let key = i % units.count == 0
-                if !needKey || key {
-                    needKey = !out.video(VideoHeader(keyframe: key, stream: g.stream, revision: g.revision, micros: UInt64(i) * 66_666), units[i % units.count], limit: 1 << 20)
-                }
+                out.video(VideoHeader(keyframe: i % units.count == 0, stream: g.stream, revision: g.revision, micros: UInt64(i) * 66_666), units[i % units.count])
                 i += 1
                 try? await Task.sleep(nanoseconds: 66_666_000)
             }

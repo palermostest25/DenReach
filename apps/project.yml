@@ -1,0 +1,84 @@
+name: DenReach
+options:
+  bundleIdPrefix: app.denreach
+  createIntermediateGroups: true
+  deploymentTarget: { macOS: "14.4", iOS: "17.0" }
+configFiles: { Debug: config/Signing.xcconfig, Release: config/Signing.xcconfig }
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  Core: { path: .. }
+  WebRTC: { url: https://github.com/stasel/WebRTC.git, exactVersion: 159.0.0 }
+targets:
+  DenReachHost:
+    type: application
+    platform: macOS
+    sources:
+      - host
+      - path: config/app.denreach.host.plist
+        buildPhase: { copyFiles: { destination: wrapper, subpath: Contents/Library/LaunchAgents } }
+    dependencies:
+      - { package: Core, product: DenReachHostCore }
+      - { package: Core, product: DenReachNet }
+      - { package: Core, product: DenReachProtocol }
+      - { package: WebRTC }
+    settings:
+      base:
+        PRODUCT_NAME: DenReach
+        PRODUCT_BUNDLE_IDENTIFIER: app.denreach.host
+        ENABLE_HARDENED_RUNTIME: YES
+        # Ad hoc builds have no team to match the embedded framework against.
+        CODE_SIGN_ENTITLEMENTS: config/Host.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: config/Host-Info.plist
+      properties:
+        CFBundleDisplayName: DenReach
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.utilities
+        NSLocalNetworkUsageDescription: DenReach lets your paired phone find this Mac on your network.
+        NSBonjourServices: [_denreach._tcp]
+  DenReach:
+    type: application
+    platform: iOS
+    sources: [ios]
+    dependencies:
+      - { package: Core, product: DenReachNet }
+      - { package: Core, product: DenReachProtocol }
+      - { package: WebRTC }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.denreach.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: config/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: DenReach
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSCameraUsageDescription: DenReach uses the camera to scan the pairing code on your Mac.
+        NSFaceIDUsageDescription: Face ID unlocks the key that connects to your Mac.
+        NSLocalNetworkUsageDescription: DenReach finds and connects to your Mac on this network.
+        NSBonjourServices: [_denreach._tcp]
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes: [{ CFBundleURLName: app.denreach.pair, CFBundleURLSchemes: [denreach] }]
+        UIApplicationSupportsIndirectInputEvents: true
+  DenReachUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [uitests]
+    dependencies: [{ target: DenReach }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  DenReachHost: { build: { targets: { DenReachHost: all } }, run: { config: Debug } }
+  DenReach: { build: { targets: { DenReach: all } }, test: { targets: [DenReachUITests] } }

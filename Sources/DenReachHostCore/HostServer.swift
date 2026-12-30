@@ -39,12 +39,9 @@ public final class StreamOutput: @unchecked Sendable {
     let media: FrameConnection?
     init(control: FrameConnection, media: FrameConnection?) { self.control = control; self.media = media }
     public func event<B: Encodable>(_ type: String, _ b: B) { control.send(type, b) }
-    /// Direct video. False when the network is behind: the frame was dropped, and the next one sent must be a keyframe.
-    public func video(_ h: VideoHeader, _ annexB: Data, limit: Int) -> Bool {
-        guard let media, media.pendingBytes < limit else { return false }
-        media.send(.video, h.encoded(), annexB)
-        return true
-    }
+    /// Whether the network has kept up. Ask before encoding: a frame that is never encoded breaks nothing that follows it.
+    public func ready(limit: Int) -> Bool { media.map { $0.pendingBytes < limit } ?? false }
+    public func video(_ h: VideoHeader, _ annexB: Data) { media?.send(.video, h.encoded(), annexB) }
     public func audio(_ d: Data) { if let media, media.pendingBytes < 256 << 10 { media.send(.audio, d) } }
 }
 
