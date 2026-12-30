@@ -11,11 +11,12 @@ defaults write app.denreach.host folders -data "$(printf '[{"id":"s","url":"file
 open -a TextEdit "$work/note.txt"; sleep 4
 xcrun simctl boot "$device" 2>/dev/null; xcrun simctl bootstatus "$device" >/dev/null
 xcodebuild build-for-testing -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" -derivedDataPath build/dd -quiet 2>&1 | grep -E "error:|FAILED"
+# A simulator that has just booted keeps the whole Mac busy for minutes, and then nothing here is meaningful.
+# This comes before the host starts, because its pairing code runs out.
+for _ in $(seq 120); do sysctl -n vm.loadavg | awk '{exit !($2 < 15)}' && break; sleep 5; done; echo "load: $(sysctl -n vm.loadavg)"
 DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
   "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
 host=$!
-# A simulator that has just booted keeps the whole Mac busy for minutes, and then nothing here is meaningful.
-for _ in $(seq 120); do sysctl -n vm.loadavg | awk '{exit !($2 < 15)}' && break; sleep 5; done; echo "load: $(sysctl -n vm.loadavg)"
 for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
 TEST_RUNNER_DENREACH_LINK="$(cat "$work/link")" TEST_RUNNER_DENREACH_TRANSPORT="$transport" \
   xcodebuild test-without-building -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" \
