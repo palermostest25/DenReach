@@ -22,7 +22,7 @@ From the test run of commit `ff9adfb`. Other runs that day gave a warm open p50 
 | Still window | 8 frames a second, 191 kbps, in the first 3 seconds | CI Mac. It slows down once the picture has sharpened |
 | Host with nobody connected | 0.1% CPU, 29 MB | CI Mac, CPU time used over 20 seconds |
 | Tap accuracy | caret 3 pt from the tap | Near the bottom of a 439 pt window |
-| Mac stops answering for 20 seconds | noticed in 13 to 15 s, back with the draft 23 to 28 s after it froze | iPad simulator, 6 runs |
+| Mac stops answering for 20 seconds | noticed in 14 to 17 s, back with the draft 23 to 28 s after it froze | iPhone and iPad simulators, 12 runs. Noticing was timed on 6 |
 
 The targets of 2 seconds on a home network and 5 seconds over mobile are **untested**: they need a real phone.
 
@@ -51,7 +51,7 @@ The targets of 2 seconds on a home network and 5 seconds over mobile are **untes
 | Fit window, and putting it back after disconnecting **and after the host is killed** | CI Mac |
 | Pairing survives a host restart | CI Mac |
 | Video that drops on its own opens again by itself | iPhone and iPad simulators, Android emulator |
-| After a lost connection: back to the same window, with the text being composed. Nothing is sent again | iPad simulator, Android emulator |
+| After a lost connection: back to the same window, with the text being composed. Nothing is sent again | iPhone and iPad simulators, Android emulator |
 | Typed letters and Return arrive in order, 300 in a row | Linux |
 | Locked: no titles, capture or input | CI Mac |
 | Video by WebRTC, and by the direct route when WebRTC is slow | iPhone simulator |
