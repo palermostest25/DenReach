@@ -63,6 +63,6 @@ S
   fi
 fi
 ps -o %cpu=,rss= -p $host | awk '{print "host idle: cpu " $1 "%, memory " $2/1024 " MB"}'
-kill -0 $host 2>/dev/null || { echo "The host crashed"; status=1; }
+kill -0 $host 2>/dev/null || { echo "The host crashed"; status=1; sleep 8; r="$(ls -t ~/Library/Logs/DiagnosticReports/DenReach*.ips 2>/dev/null | head -1)"; [ -n "$r" ] && python3 scripts/crash.py "$r"; }
 pkill -x DialogFixture; kill $host; tail -20 "$work/host.log"
 exit $status

@@ -51,6 +51,8 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         else { guard let s = RTCSender(out: o, stream: g.stream, kbps: kbps, fps: fps) else { throw WireError(.failed, "WebRTC wouldn’t start.") }; sender = s }
     }
 
+    // ScreenCaptureKit doesn't keep the colour it is given, so these must outlive every stream.
+    private static let light = CGColor(gray: 0.95, alpha: 1), dark = CGColor(gray: 0.11, alpha: 1)
     private func configuration(_ g: StreamGeometry) -> SCStreamConfiguration {
         let c = SCStreamConfiguration()
         c.width = Int(g.pixels.w); c.height = Int(g.pixels.h)
@@ -60,7 +62,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         c.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
         c.showsCursor = true; c.ignoreShadowsSingleWindow = true; c.queueDepth = 5; c.scalesToFit = true
         // Fills the corners outside a window's rounded edge, which would otherwise be black.
-        c.backgroundColor = CGColor(gray: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" ? 0.11 : 0.95, alpha: 1)
+        c.backgroundColor = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" ? Self.dark : Self.light
         if request.audio == true, backend.settings.allowAudio { c.capturesAudio = true; c.excludesCurrentProcessAudio = true; c.sampleRate = 48_000; c.channelCount = 2 }
         return c
     }

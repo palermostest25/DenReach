@@ -30,6 +30,6 @@ for t in json.load(open(d + "/manifest.json")):
         if n[0].isdigit() and n.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): os.rename(old, f"{d}/{n.split('_')[0]}{os.path.splitext(n)[1]}")
         else: os.remove(old)   # Xcode's own debugging attachments
 P
-kill -0 $host || { echo "The host crashed"; status=1; }
+kill -0 $host || { echo "The host crashed"; status=1; sleep 8; r="$(ls -t ~/Library/Logs/DiagnosticReports/DenReach*.ips 2>/dev/null | head -1)"; [ -n "$r" ] && python3 scripts/crash.py "$r"; }
 kill $host; tail -5 "$work/host.log"; rm -rf "$work/result.xcresult" "$work/state"
 exit $status
