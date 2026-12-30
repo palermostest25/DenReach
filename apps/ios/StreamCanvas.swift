@@ -15,6 +15,10 @@ struct StreamCanvas: UIViewRepresentable {
         v.place(session.viewport)
         v.accessibilityLabel = session.title + " on your Mac"
         v.accessibilityIdentifier = "stream-" + session.transport.rawValue
+        #if DEBUG
+        session.player.onTrace = { [weak v] in v?.accessibilityValue = $0 }
+        v.accessibilityValue = session.player.trace
+        #endif
         v.mods = mods
         v.onMods = { m in if m != mods { mods = m } }
         v.onTyping = { t in if t != typing { typing = t } }

@@ -32,18 +32,18 @@ class Player(private val context: Context) {
 
     fun start(transport: String, g: StreamGeometry) {
         this.transport = transport; stream = g.stream; size = g.pixels.w.toInt() to g.pixels.h.toInt()
-        if (transport == "webrtc") startRtc()
+        if (transport == "webrtc") startRtc() else worker.post(::release)
     }
     fun stop() {
         stream = 0; early.clear(); described = false
         pc?.dispose(); pc = null
         renderer?.let { it.releaseEglSurface {}; it.release() }; renderer = null
-        worker.post { releaseCodec() }
+        worker.post { releaseCodec(); held.clear() }
     }
     fun attach(t: SurfaceTexture) {
         texture = t
         if (transport == "webrtc") { t.setDefaultBufferSize(size.first, size.second); renderer?.createEglSurface(t) }
-        else { val s = Surface(t); worker.post { surface = s } }
+        else { val s = Surface(t); worker.post { surface = s; release() } }
     }
     fun detach() { texture = null; renderer?.releaseEglSurface {}; worker.post { releaseCodec(); surface?.release(); surface = null } }
     fun resize(g: StreamGeometry) { size = g.pixels.w.toInt() to g.pixels.h.toInt(); if (transport == "webrtc") texture?.setDefaultBufferSize(size.first, size.second) }
@@ -56,13 +56,19 @@ class Player(private val context: Context) {
 
     fun direct(b: ByteArray) = worker.post {
         val h = VideoHeader.parse(b) ?: return@post
-        if (h.stream != stream) return@post
-        val s = surface ?: return@post
+        // Video has its own connection, so the first frames can beat the news of which stream they belong to.
+        if (h.stream != stream || surface == null) {
+            if (h.stream >= stream) { if (h.keyframe) held.clear(); if (held.size < 120) held.addLast(b) }
+            return@post
+        }
+        val s = surface!!
         // A keyframe carries its parameter sets, so a new size just needs a new decoder.
         if (h.keyframe) { queue.clear(); if (codec == null || h.revision != revision) { releaseCodec(); revision = h.revision; make(s) } }
         if (codec == null) return@post
         queue.addLast(b to h); feed()
     }
+    private val held = ArrayDeque<ByteArray>()
+    private fun release() { val l = held.toList(); held.clear(); l.forEach(::direct) }
     private var revision = 0
     private fun make(s: Surface) {
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.first, size.second)

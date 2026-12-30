@@ -22,7 +22,7 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     private var metal: RTCMTLVideoView?
     private var pc: RTCPeerConnection?
     private var track: RTCVideoTrack?
-    private var stream = 0
+    private var stream = 0, first = true
     private var early: [RTCIceCandidate] = [], described = false
     private let queue = DispatchQueue(label: "denreach.decode", qos: .userInteractive)
     private var format: CMVideoFormatDescription?
@@ -36,9 +36,13 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     }
 
     @MainActor func start(_ t: StreamRequest.Transport, stream s: Int) {
-        stream = s
+        stream = s; first = true
         direct.isHidden = t != .direct
-        guard t == .webrtc else { return }
+        trace = "started \(t.rawValue) \(s)"
+        guard t == .webrtc else {
+            queue.async { [self] in current = s; let l = held; held = []; l.forEach(show) }
+            return
+        }
         let m = RTCMTLVideoView(frame: view.bounds)
         m.autoresizingMask = [.flexibleWidth, .flexibleHeight]; m.videoContentMode = .scaleToFill
         view.addSubview(m); metal = m
@@ -50,7 +54,7 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
         if let metal { track?.remove(metal); metal.removeFromSuperview() }
         track?.remove(self); track = nil; metal = nil
         pc?.close(); pc = nil; early = []; described = false; stream = 0; geometry = nil
-        queue.async { [self] in format = nil }
+        queue.async { [self] in format = nil; current = 0; held = [] }
         direct.display.sampleBufferRenderer.flush(removingDisplayedImage: true)
     }
 
@@ -60,7 +64,9 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
         guard let pc else { return }
         if let sdp = s.sdp {
             pc.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: sdp)) { [weak self] e in
-                guard let self, e == nil else { return }
+                guard let self else { return }
+                DispatchQueue.main.async { self.trace += e == nil ? ", offer" : ", offer refused" }
+                guard e == nil else { return }
                 pc.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)) { a, _ in
                     guard let a else { return }
                     pc.setLocalDescription(a) { _ in
@@ -87,22 +93,35 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     func renderFrame(_ f: RTCVideoFrame?) {
         guard let f else { return }
         let s = Size(Double(f.width), Double(f.height))
-        DispatchQueue.main.async { [self] in if pc != nil { onFrame?(s) } }
+        DispatchQueue.main.async { [self] in if pc != nil { if first { first = false; trace += ", first frame" }; onFrame?(s) } }
     }
     func peerConnection(_ p: RTCPeerConnection, didChange s: RTCSignalingState) {}
     func peerConnection(_ p: RTCPeerConnection, didAdd s: RTCMediaStream) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove s: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ p: RTCPeerConnection) {}
-    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) {}
+    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) { DispatchQueue.main.async { [self] in if p === pc { trace += ", ice \(s.rawValue)" } } }
     func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceGatheringState) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
     func peerConnection(_ p: RTCPeerConnection, didOpen d: RTCDataChannel) {}
 
     // MARK: Direct
 
+    /// Only touched on `queue`.
+    private var current = 0, held: [Data] = []
+    /// Where opening has got to, for the interface test. Contains no content.
+    private(set) var trace = "" { didSet { onTrace?(trace) } }
+    var onTrace: ((String) -> Void)?
+
     func direct(_ d: Data) {
         queue.async { [self] in
             guard let h = VideoHeader(d) else { return }
+            // Video has its own connection, so the first frames can beat the news of which stream they belong to.
+            if h.stream == current { show(d) } else if h.stream > current { if h.keyframe { held = [] }; if held.count < 120 { held.append(d) } }
+        }
+    }
+    private func show(_ d: Data) {
+        do {
+            guard let h = VideoHeader(d), h.stream == current else { return }
             let nals = Self.split(d.dropFirst(VideoHeader.length))
             if h.keyframe {
                 let sets = nals.filter { [7, 8].contains($0.first.map { $0 & 0x1f } ?? 0) }.map { [UInt8]($0) }
@@ -117,6 +136,7 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
                 guard h.stream == stream else { return }
                 let r = direct.display.sampleBufferRenderer
                 if r.status == .failed { r.flush() }
+                if first { first = false; trace += ", first frame" }
                 r.enqueue(b)
                 onFrame?(Size(Double(dim.width), Double(dim.height)))
             }

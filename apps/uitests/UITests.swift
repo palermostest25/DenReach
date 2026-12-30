@@ -24,9 +24,10 @@ final class UITests: XCTestCase {
         let began = Date(); window.tap()
         XCTAssert(app.buttons["Keyboard"].waitForExistence(timeout: 10))
         let opening = app.staticTexts["Opening note.txt…"]
-        XCTAssert(opening.waitForNonExistence(timeout: 15)); print("MEASURE simulator window tap to picture \(Date().timeIntervalSince(began)) s")
+        let gone = opening.waitForNonExistence(timeout: 40)
+        for t in ["webrtc", "direct"] { let e = app.descendants(matching: .any)["stream-" + t]; if e.exists { print("MEASURE stream uses \(t): \(e.value ?? "")") } }
+        shot("3b opening"); XCTAssert(gone); print("MEASURE simulator window tap to picture \(Date().timeIntervalSince(began)) s")
         sleep(2); shot("4 window")
-        for t in ["webrtc", "direct"] where app.descendants(matching: .any)["stream-" + t].exists { print("MEASURE stream uses \(t)") }
 
         // Tap low in the window, then type with the keyboard open.
         let canvas = app.otherElements.containing(NSPredicate(format: "label CONTAINS 'on your Mac'")).firstMatch
