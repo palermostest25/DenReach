@@ -1,0 +1,13 @@
+{
+  "hello": {"t":"hello","version":1,"role":"control","device":"Phone","platform":"ios","pairing":"AAECAwQ"},
+  "welcome": {"t":"welcome","version":1,"host":"Mac","session":"abc","capabilities":["webrtc","direct","files"],"state":{"desktop":"locked","screenRecording":true,"accessibility":false,"onPower":true},"addresses":["192.168.1.2","fd00::1"]},
+  "catalog": {"t":"ok","re":3,"apps":[{"id":"com.apple.TextEdit","name":"TextEdit","running":true,"dock":false}],"windows":[{"id":4294967295,"app":"com.apple.TextEdit","title":"héllo – 👋","frame":{"x":-1920,"y":-20.5,"w":800,"h":600},"minimised":false,"actions":["close","resize"]}],"displays":[{"id":2,"name":"Left","frame":{"x":-1920,"y":0,"w":1920,"h":1080},"scale":1}]},
+  "geometry": {"t":"stream.geometry","stream":2,"revision":5,"target":{"kind":"window","id":77},"frame":{"x":-10,"y":20,"w":1000,"h":700},"scale":2,"pixels":{"w":2000,"h":1400}},
+  "input": {"t":"input","seq":9,"stream":2,"revision":5,"kind":"click","at":{"x":10.5,"y":690},"button":"left","count":2,"mods":["cmd","shift"]},
+  "rejected": {"t":"input.rejected","seq":9,"reason":{"code":"stale","message":"The window changed. Try again."}},
+  "unknownCode": {"t":"error","re":4,"code":"somethingNew","message":"From a newer host"},
+  "dialog": {"t":"dialog","dialog":{"id":"d1","stream":2,"title":"Save?","message":"","buttons":[{"id":0,"title":"Save","isDefault":true,"isCancel":false}]}},
+  "dialogClosed": {"t":"dialog"},
+  "read": {"t":"ok","re":8,"source":"accessibility","text":"a\n    b\t\"c\"","monospaced":true,"partial":true},
+  "fileEnd": {"t":"file.end","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+}

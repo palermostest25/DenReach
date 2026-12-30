@@ -1,0 +1,9 @@
+{
+  "fingerprint": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "token": "fffefdfcfb",
+  "code": "000G-40R4-0M30-E209-ZZZF-VZ7V",
+  "sloppyCode": "ooog 40r4 om30 e2o9 zzzf vz7v",
+  "link": "denreach://pair?v=1&n=My%20Mac&f=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&t=__79_Ps&p=47820&a=192.168.1.2,fd00::1&e=2000000000",
+  "videoHeader": "0100000002000000050000000001020304",
+  "header": {"keyframe": true, "stream": 2, "revision": 5, "micros": 16909060}
+}
