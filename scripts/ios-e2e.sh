@@ -1,0 +1,33 @@
+#!/bin/bash
+# scripts/ios-e2e.sh "iPhone 17" [auto|direct]: the iOS app in a simulator, driving the real host on this Mac.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+device="${1:-iPhone 17}"; transport="${2:-auto}"
+work="$PWD/build/ios-e2e"; rm -rf "$work"; mkdir -p "$work/state" "$work/Shared"
+for i in $(seq 200); do echo "Line $i the quick brown fox"; done > "$work/note.txt"
+echo "An export from the Mac" > "$work/Shared/export.txt"
+defaults write com.apple.TextEdit RichText -int 0
+defaults write app.denreach.host folders -data "$(printf '[{"id":"s","url":"file://%s/"}]' "$work/Shared" | xxd -p | tr -d '\n')"
+open -a TextEdit "$work/note.txt"; sleep 4
+xcrun simctl boot "$device" 2>/dev/null; xcrun simctl bootstatus "$device" >/dev/null
+xcodebuild build-for-testing -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" -derivedDataPath build/dd -quiet 2>&1 | grep -E "error:|FAILED"
+DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
+  "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
+host=$!
+for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
+TEST_RUNNER_DENREACH_LINK="$(cat "$work/link")" TEST_RUNNER_DENREACH_TRANSPORT="$transport" \
+  xcodebuild test-without-building -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" \
+  -derivedDataPath build/dd -resultBundlePath "$work/result.xcresult" 2>&1 | grep -E "error:|MEASURE|Test Case|TEST |failed" | sort -u
+status=${PIPESTATUS[0]}
+xcrun xcresulttool export attachments --path "$work/result.xcresult" --output-path "$work/shots" >/dev/null 2>&1
+python3 - "$work/shots" <<'P'
+import json, os, sys
+d = sys.argv[1]
+for t in json.load(open(d + "/manifest.json")):
+    for a in t["attachments"]:
+        n = a.get("suggestedHumanReadableName", a["exportedFileName"])
+        os.rename(f"{d}/{a['exportedFileName']}", f"{d}/{n.split('_')[0]}{os.path.splitext(n)[1]}")
+P
+kill -0 $host || { echo "The host crashed"; status=1; }
+kill $host; tail -5 "$work/host.log"; rm -rf "$work/result.xcresult" "$work/state"
+exit $status

@@ -299,6 +299,11 @@ final class RuleTests: XCTestCase {
         XCTAssertEqual(HitTest.check(p, target: 1, stack: [cursor, other, doc]), .covered(by: 2))
         XCTAssertEqual(HitTest.check(p, target: 1, stack: [menu, doc]), .hit)
         XCTAssertEqual(HitTest.check(p, target: 9, stack: [doc]), .missing)
+        let dock = StackedWindow(id: 8, pid: 50, layer: 20, frame: Rect(0, 0, 1000, 1000))
+        XCTAssertEqual(HitTest.check(p, target: 1, stack: [dock, doc]), .covered(by: 8))
+        XCTAssertEqual(HitTest.check(p, target: 1, stack: [dock, doc], receiver: 10), .hit, "see-through overlay")
+        XCTAssertEqual(HitTest.check(p, target: 1, stack: [dock, doc], receiver: 50), .covered(by: 8), "the Dock itself")
+        XCTAssertEqual(HitTest.check(p, target: 1, stack: [dock, other, doc], receiver: 10), .covered(by: 2))
         let sibling = StackedWindow(id: 6, pid: 10, layer: 0, frame: Rect(0, 0, 500, 500))
         XCTAssertEqual(HitTest.check(p, target: 1, stack: [sibling, doc]), .covered(by: 6), "another document of the same app")
     }

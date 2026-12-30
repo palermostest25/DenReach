@@ -199,7 +199,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
     private func requireTop(_ p: Point) async throws {
         if isDisplay { return }
         for attempt in 0..<2 {
-            switch HitTest.check(p, target: request.target.id, stack: CGWindow.list().map(\.stacked)) {
+            switch HitTest.check(p, target: request.target.id, stack: CGWindow.list().map(\.stacked), receiver: AXNode.receiver(at: p)) {
             case .hit: return
             case .missing: throw WireError(.notFound, "That window isn’t on screen.")
             case .covered:

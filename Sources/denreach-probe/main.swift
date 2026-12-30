@@ -160,7 +160,7 @@ case "mac-e2e":
         check(s.inbox.latest(T.inputRejected, InputRejected.self)?.reason.code == .stale, "a tap on an old picture is refused")
     }
     await test("fit and restore") {
-        guard l.welcome.capabilities.contains(Capability.fit) else { print("SKIP fit is off on the host"); return }
+        guard s.control.welcome.capabilities.contains(Capability.fit) else { print("SKIP fit is off on the host"); return }
         let _: Empty = try await l.request(T.fit, FitRequest(stream: g.stream, size: Size(320, before.frame.h)))
         try await wait("geometry") { s.inbox.latest(T.geometry, StreamGeometry.self) != nil }
         let n = s.inbox.latest(T.geometry, StreamGeometry.self)!
@@ -172,15 +172,23 @@ case "mac-e2e":
         let r = try await read(g, .ocr); check(r.source == .ocr && r.text.contains("Line"), "OCR of the picture finds text: \(r.text.prefix(40).debugDescription)")
     }
     await test("dialog") {
-        input(g, .key, key: "w", mods: [.cmd])
-        try await wait("dialog") { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
+        // TextEdit itself shows this alert, and osascript reports which button it really got.
+        let script = Process(), out = Pipe()
+        script.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        script.arguments = ["-e", "tell application \"TextEdit\" to display dialog \"Delete the draft?\" buttons {\"Keep\", \"Delete\"} default button \"Keep\""]
+        script.standardOutput = out
+        try script.run(); defer { script.terminate() }
+        try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
         let d = s.inbox.latest(T.dialog, DialogChanged.self)!.dialog!
         print("dialog: \(d.title.debugDescription) \(d.message.debugDescription) \(d.buttons.map(\.title))")
         do { let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: "wrong", button: 0)); check(false, "stale press refused") } catch { check((error as? WireError)?.code == .stale, "a press for another dialog is refused") }
-        guard let cancel = d.buttons.first(where: { $0.title == "Cancel" }) else { throw WireError(.failed, "no Cancel button") }
-        let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: d.id, button: cancel.id))
+        guard let keep = d.buttons.first(where: { $0.title == "Keep" }) else { throw WireError(.failed, "no Keep button") }
+        check(keep.isDefault, "the default button is known")
+        let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: d.id, button: keep.id))
         try await wait("dialog closes") { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog == nil }
-        check(try await catalog().windows.contains { $0.id == before.id }, "Cancel kept the document open")
+        try await wait("osascript", 5) { !script.isRunning }
+        check(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains("button returned:Keep"), "TextEdit got exactly that button")
+        do { let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: d.id, button: keep.id)); check(false, "old dialog refused") } catch { check((error as? WireError)?.code == .stale, "pressing the closed dialog again is refused") }
     }
     await test("desktop") {
         let c = try await catalog(); let d = c.displays[0]
@@ -190,6 +198,7 @@ case "mac-e2e":
         let now = try await edit().frame
         check(now.isClose(to: before.frame), "window put back: \(before.frame) then \(now)")
     }
+    for r in s.inbox.messages where r.type == T.inputRejected { if let x: InputRejected = try? r.decode() { print("rejected input \(x.seq): \(x.reason.code) \(x.reason.message)") } }
     l.close()
     try await pause(1000)
     await test("nothing left behind") {

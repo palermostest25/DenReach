@@ -18,7 +18,10 @@ public struct StackedWindow: Hashable, Sendable {
 public enum HitTest {
     public enum Result: Equatable, Sendable { case hit, covered(by: UInt32), missing }
     /// Whether a click at `p` would land on the streamed window, or on a menu or popover its app put in front of it.
-    public static func check(_ p: Point, target: UInt32, stack: [StackedWindow]) -> Result {
+    /// `receiver` is the process Accessibility finds at `p`. The Dock and others keep see-through windows over the whole
+    /// screen, which the window list can't tell from real ones. Ordinary windows always count as covering.
+    public static func check(_ p: Point, target: UInt32, stack all: [StackedWindow], receiver: Int32? = nil) -> Result {
+        let stack = all.filter { $0.layer == 0 || receiver == nil || $0.pid == receiver }
         guard let t = stack.first(where: { $0.id == target }) else { return .missing }
         guard let top = stack.first(where: { !$0.passive && $0.alpha > 0.01 && $0.frame.contains(p) }) else { return .missing }
         if top.id == target || (top.pid == t.pid && top.layer > t.layer) { return .hit }

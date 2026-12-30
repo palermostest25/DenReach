@@ -12,6 +12,15 @@ struct AXNode: Hashable {
         AXUIElementSetMessagingTimeout(raw, 0.5)   // a hung app must not hang the session
     }
 
+    /// The process that would take a click at a point on the screen.
+    static func receiver(at p: Point) -> pid_t? {
+        var e: AXUIElement?, pid: pid_t = 0
+        let all = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(all, 0.5)
+        guard AXUIElementCopyElementAtPosition(all, Float(p.x), Float(p.y), &e) == .success, let e, AXUIElementGetPid(e, &pid) == .success else { return nil }
+        return pid
+    }
+
     func value(_ a: String) -> CFTypeRef? {
         var v: CFTypeRef?
         return AXUIElementCopyAttributeValue(raw, a as CFString, &v) == .success ? v : nil
@@ -30,7 +39,7 @@ struct AXNode: Hashable {
     var text: String? { string(kAXValueAttribute) }
     var isSecure: Bool { subrole == kAXSecureTextFieldSubrole }
 
-    private func ax<V>(_ a: String, _ t: AXValueType, _ zero: V) -> V? {
+    private func ax<V: BitwiseCopyable>(_ a: String, _ t: AXValueType, _ zero: V) -> V? {
         guard let v = value(a), CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var out = zero
         return AXValueGetValue(v as! AXValue, t, &out) ? out : nil
