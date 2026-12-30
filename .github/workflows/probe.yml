@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sw_vers; xcodebuild -version; swift --version; csrutil status; sysctl hw.model
-      - run: swiftc -O -parse-as-library -o /dev/null tools/probe/probe.swift 2>/dev/null; swiftc -O tools/probe/probe.swift -o probe
+      - run: swiftc -O tools/probe/probe.swift -o probe
       - run: |
           for i in $(seq 40); do echo "Line $i the quick brown fox"; done > /tmp/note.txt
           open -a TextEdit /tmp/note.txt; sleep 6
