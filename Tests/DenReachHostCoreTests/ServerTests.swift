@@ -36,7 +36,7 @@ final class ServerTests: XCTestCase {
     func fails(_ code: WireError.Code, _ f: () async throws -> Void, line: UInt = #line) async {
         do { try await f(); XCTFail("expected \(code)", line: line) } catch { XCTAssertEqual((error as? WireError)?.code, code, "\(error)", line: line) }
     }
-    func eventually(_ what: String, line: UInt = #line, _ f: () -> Bool) async {
+    func eventually(_ what: String, line: UInt = #line, _ f: @escaping () -> Bool) async {
         for _ in 0..<300 { if f() { return }; try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTFail(what, line: line)
     }
