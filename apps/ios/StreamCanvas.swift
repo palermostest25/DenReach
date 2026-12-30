@@ -14,6 +14,7 @@ struct StreamCanvas: UIViewRepresentable {
     private func update(_ v: CanvasView) {
         v.place(session.viewport)
         v.accessibilityLabel = session.title + " on your Mac"
+        v.accessibilityIdentifier = "stream-" + session.transport.rawValue
         v.mods = mods
         v.onMods = { m in if m != mods { mods = m } }
         v.onTyping = { t in if t != typing { typing = t } }
@@ -51,6 +52,7 @@ final class CanvasView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(hold)); hold.allowedTouchTypes = fingers
         let d = UserDefaults.standard.double(forKey: "holdDelay"); hold.minimumPressDuration = d > 0 ? d : 0.45; add(hold)
         let drag = UILongPressGestureRecognizer(target: self, action: #selector(mouseDrag)); drag.minimumPressDuration = 0; drag.allowedTouchTypes = mouse; add(drag)
+        aim.minimumPressDuration = 0; add(aim)
         add(UIHoverGestureRecognizer(target: self, action: #selector(hover)))
         // Hardware keys work without showing the software keyboard.
         DispatchQueue.main.async { [weak self] in self?.becomeFirstResponder() }
@@ -68,6 +70,12 @@ final class CanvasView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
 
     // MARK: Gestures
+
+    private lazy var aim = UILongPressGestureRecognizer(target: self, action: #selector(aiming))
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (g === aim) == session.precise || g is UIHoverGestureRecognizer }
+    @objc private func aiming(_ g: UILongPressGestureRecognizer) {
+        session.lens(g.location(in: self), began: g.state == .began, ended: g.state == .ended, cancelled: g.state == .cancelled || g.state == .failed)
+    }
 
     func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
         a is UIPinchGestureRecognizer && b is UIPanGestureRecognizer || a is UIPanGestureRecognizer && b is UIPinchGestureRecognizer || a is UIHoverGestureRecognizer || b is UIHoverGestureRecognizer

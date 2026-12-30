@@ -1,4 +1,4 @@
-// denreach-fixture-host [--port N] [--video file.h264] [--share folder] [--dir state] [--no-files]
+// denreach-fixture-host [--port N] [--video file.h264] [--share folder] [--dir state] [--screen-sharing port]
 // Pairs automatically with whoever has the code it prints. For testing clients only.
 import DenReachHostCore
 import DenReachNet
@@ -13,6 +13,7 @@ let dir = URL(fileURLWithPath: opt("--dir") ?? NSTemporaryDirectory() + "denreac
 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 let backend = FixtureBackend(folders: opt("--share").map { [SharedFolder(id: "share", url: URL(fileURLWithPath: $0))] } ?? [])
 if let v = opt("--video") { backend.video = accessUnits(try Data(contentsOf: URL(fileURLWithPath: v))) }
+backend.screenSharingPort = opt("--screen-sharing").flatMap(Int.init)
 backend.onLog = { print("event:", $0) }
 let keyFile = dir.appendingPathComponent("identity")
 let identity: Identity

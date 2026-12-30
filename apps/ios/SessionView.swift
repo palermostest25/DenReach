@@ -13,6 +13,7 @@ struct SessionView: View {
         VStack(spacing: 0) {
             StreamCanvas(session: session, typing: $typing, mods: $mods) { sheet = .compose }
                 .overlay { if !session.live { ProgressView("Opening \(session.title)…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+                .overlay { if let m = session.mark { Image(systemName: "scope").font(.system(size: 34)).foregroundStyle(.tint).background(.background.opacity(0.35), in: .circle).position(m).allowsHitTesting(false).accessibilityHidden(true) } }
                 .overlay(alignment: .top) { if let t = session.toast { Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10).background(.regularMaterial, in: .capsule).padding(8) } }
                 .overlay(alignment: .topTrailing) { if session.panning, session.canPan { MiniMap(session: session).padding(10) } }
                 .overlay(alignment: .bottomTrailing) {
@@ -45,6 +46,7 @@ struct SessionView: View {
             Menu {
                 Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { session.end(); model.leaveSession() }
                 Toggle("Trackpad", systemImage: "hand.point.up.left", isOn: $session.trackpad)
+                Button("Precise tap", systemImage: "scope") { session.togglePrecise() }
                 Section("Size") {
                     ControlGroup { Button("Smaller", systemImage: "textformat.size.smaller") { session.step(0.85) }; Button("Larger", systemImage: "textformat.size.larger") { session.step(1.18) } }
                     Button(session.inOverview ? "Back to reading size" : "Overview", systemImage: "arrow.down.right.and.arrow.up.left") { session.toggleOverview() }
@@ -232,7 +234,7 @@ struct ReadView: View {
 struct SelectableText: UIViewRepresentable {
     var text: String, size: Double, mono: Bool, wrap: Bool
     func makeUIView(context: Context) -> UITextView {
-        let v = UITextView(); v.isEditable = false; v.alwaysBounceVertical = true; v.textContainerInset = .init(top: 16, left: 12, bottom: 24, right: 12); return v
+        let v = UITextView(); v.accessibilityIdentifier = "reader"; v.isEditable = false; v.alwaysBounceVertical = true; v.textContainerInset = .init(top: 16, left: 12, bottom: 24, right: 12); return v
     }
     func updateUIView(_ v: UITextView, context: Context) {
         let f = UIFontMetrics.default.scaledFont(for: mono ? .monospacedSystemFont(ofSize: size, weight: .regular) : .systemFont(ofSize: size))

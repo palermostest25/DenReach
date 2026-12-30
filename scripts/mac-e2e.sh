@@ -12,9 +12,12 @@ defaults write com.apple.TextEdit NSQuitAlwaysKeepsWindows -bool false
 defaults write app.denreach.host allowFit -bool true
 defaults write app.denreach.host allowUnlock -bool true
 open -a TextEdit "$work/note.txt"; sleep 5
-DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
-  "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
-host=$!
+launch() {
+  DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
+    "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" >> "$work/host.log" 2>&1 &
+  host=$!
+}
+launch
 for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
 if [ ! -s "$work/link" ]; then echo "The host did not start"; cat "$work/host.log"; exit 1; fi
 status=0
@@ -22,10 +25,25 @@ $probe pair "$(cat "$work/link")" 127.0.0.1 || status=1
 $probe catalog
 $probe mac-e2e || status=1
 $probe watch 3 "$work/key.h264"
-$probe warm 20
+$probe warm 20 || status=1
+echo "== host killed while a window is narrowed"
+before="$($probe bounds)"; $probe fit & fit=$!
+sleep 4; narrow="$($probe bounds 2>&1 | tail -1)"; kill -9 $host; wait $fit 2>/dev/null; sleep 1; launch; sleep 4
+after="$($probe bounds)"; echo "before $before, during $narrow, after relaunch $after"
+if [ -n "$after" ] && [ "$before" = "$after" ]; then echo "PASS still paired, and the window is back"; else echo "FAIL relaunch"; status=1; fi
+if [ "${CONSTRAIN:-0}" = 1 ]; then   # changes this Mac's packet filter, so CI only
+  echo "== 5 Mbps, 80 ms round trip, 1% loss"
+  sudo dnctl pipe 1 config bw 5Mbit/s delay 40 plr 0.01; sudo dnctl pipe 2 config bw 5Mbit/s delay 40 plr 0.01
+  printf 'dummynet out quick on lo0 proto tcp from any to any port 47820 pipe 1\ndummynet out quick on lo0 proto tcp from any port 47820 to any pipe 2\npass all\n' | sudo pfctl -E -f - 2>/dev/null
+  $probe warm 10 || status=1; $probe scrolling 8
+  sudo pfctl -f /etc/pf.conf 2>/dev/null; sudo dnctl -q flush
+fi
 if [ "${LOCK:-0}" = 1 ]; then
   # Soon enough that macOS hasn't locked yet: by default it does a few seconds after the display sleeps.
-  echo "== display asleep"; pmset displaysleepnow; sleep 2; $probe warm 1 || status=1
+  echo "== display asleep"; pmset displaysleepnow; sleep 2
+  # Some Macs lock as the display sleeps. Then this can't be tested, and the lock checks below apply instead.
+  asleep="$($probe warm 1)"; code=$?; echo "$asleep"
+  if grep -q 'Mac is locked' <<<"$asleep"; then echo "UNTESTED opening with the display asleep: this Mac locked at once"; elif [ $code != 0 ]; then status=1; fi
   echo "== locked"
   cat > "$work/lock.swift" <<'S'
 import Foundation
@@ -35,9 +53,9 @@ _ = unsafeBitCast(dlsym(h, "SACLockScreenImmediate"), to: F.self)()
 S
   swiftc "$work/lock.swift" -o "$work/lock" 2>/dev/null && "$work/lock"; sleep 4
   $probe locked || status=1
-  if [ "${UNLOCK:-0}" = 1 ]; then   # CI only: changes the throwaway machine's password and turns on Screen Sharing
+  if [ "${UNLOCK:-0}" = 1 ]; then   # needs Screen Sharing on, and MAC_USER with MAC_PASSWORD allowed to use it
     echo "== unlock through macOS Screen Sharing"
-    MAC_PASSWORD="$MAC_PASSWORD" $probe unlock "$(whoami)" "$work/lockscreen.ppm" || status=1
+    MAC_PASSWORD="$MAC_PASSWORD" $probe unlock "${MAC_USER:-$(whoami)}" "$work/lockscreen.ppm" || status=1
     sips -s format png "$work/lockscreen.ppm" --out "$work/lockscreen.png" >/dev/null 2>&1; rm -f "$work/lockscreen.ppm"
   fi
 fi

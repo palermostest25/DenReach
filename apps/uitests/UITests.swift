@@ -26,6 +26,7 @@ final class UITests: XCTestCase {
         let opening = app.staticTexts["Opening note.txt…"]
         XCTAssert(opening.waitForNonExistence(timeout: 15)); print("MEASURE simulator window tap to picture \(Date().timeIntervalSince(began)) s")
         sleep(2); shot("4 window")
+        for t in ["webrtc", "direct"] where app.descendants(matching: .any)["stream-" + t].exists { print("MEASURE stream uses \(t)") }
 
         // Tap low in the window, then type with the keyboard open.
         let canvas = app.otherElements.containing(NSPredicate(format: "label CONTAINS 'on your Mac'")).firstMatch
@@ -39,7 +40,9 @@ final class UITests: XCTestCase {
         app.buttons["Read"].tap(); sleep(3); shot("7 read")
         let text = app.textViews.firstMatch
         XCTAssert(text.waitForExistence(timeout: 5))
-        XCTAssert((text.value as? String ?? "").contains("typed from the phone"), "the Mac has the text: \(text.value ?? "")")
+        for t in app.textViews.allElementsBoundByIndex { print("MEASURE text view '\(t.identifier)' has \((t.value as? String ?? "").count) characters") }
+        let read = app.textViews["reader"]
+        XCTAssert((read.value as? String ?? "").contains("typed from the phone"), "the Mac has the text: \(read.value ?? "")")
         app.buttons["Window"].tap()
 
         app.buttons["More"].tap(); sleep(1); shot("8 menu")

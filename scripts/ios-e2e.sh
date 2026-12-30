@@ -26,7 +26,9 @@ d = sys.argv[1]
 for t in json.load(open(d + "/manifest.json")):
     for a in t["attachments"]:
         n = a.get("suggestedHumanReadableName", a["exportedFileName"])
-        os.rename(f"{d}/{a['exportedFileName']}", f"{d}/{n.split('_')[0]}{os.path.splitext(n)[1]}")
+        old = f"{d}/{a['exportedFileName']}"
+        if n[0].isdigit() and n.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): os.rename(old, f"{d}/{n.split('_')[0]}{os.path.splitext(n)[1]}")
+        else: os.remove(old)   # Xcode's own debugging attachments
 P
 kill -0 $host || { echo "The host crashed"; status=1; }
 kill $host; tail -5 "$work/host.log"; rm -rf "$work/result.xcresult" "$work/state"

@@ -24,6 +24,24 @@ final class Inbox: @unchecked Sendable {
     func latest<B: Decodable>(_ t: String, _: B.Type) -> B? { messages.last { $0.type == t }.flatMap { try? $0.decode() } }
     func count(_ t: String) -> Int { messages.filter { $0.type == t }.count }
 }
+#if os(macOS)
+import AppKit
+/// Shows what Accessibility says about an app's windows, to explain a failed check. Used with this script's own test windows.
+func dumpWindows(_ app: String) {
+    guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: app).first?.processIdentifier else { return print("not running") }
+    func get(_ e: AXUIElement, _ a: String) -> CFTypeRef? { var v: CFTypeRef?; let r = AXUIElementCopyAttributeValue(e, a as CFString, &v); if r != .success, a == kAXWindowsAttribute { print("windows: error \(r.rawValue)") }; return v }
+    func show(_ e: AXUIElement, _ d: Int) {
+        guard d < 7 else { return }
+        print(String(repeating: "  ", count: d), get(e, kAXRoleAttribute) ?? "?" as CFString, get(e, kAXSubroleAttribute) ?? "" as CFString, "modal", get(e, kAXModalAttribute) ?? "-" as CFString, "title", get(e, kAXTitleAttribute) ?? "-" as CFString, "value", String("\(get(e, kAXValueAttribute) ?? "-" as CFString)".prefix(40)))
+        for c in (get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(12) { show(c, d + 1) }
+    }
+    print("trusted \(AXIsProcessTrusted())"); for w in get(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] ?? [] { show(w, 0) }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    for w in list.prefix(12) { print(w["kCGWindowOwnerName"] ?? "", w["kCGWindowLayer"] ?? "", w["kCGWindowName"] ?? "", w["kCGWindowBounds"] ?? "") }
+}
+#else
+func dumpWindows(_ app: String) {}
+#endif
 struct Session { var control: HostLink; var media: HostLink; var inbox: Inbox }
 
 func host() throws -> PairedHost { try JSONDecoder().decode(PairedHost.self, from: Data(contentsOf: hostFile)) }
@@ -71,6 +89,35 @@ case "warm":
         } catch { failed += 1; print("open failed: \(error)") }
     }
     print(String(format: "warm opens: n=%d failed=%d p50=%.0f ms p95=%.0f ms max=%.0f ms", times.count, failed, percentile(times, 0.5), percentile(times, 0.95), times.max() ?? .nan))
+    if failed > 0 { exit(1) }
+
+case "bounds":
+    let s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty())
+    print(c.windows.first { $0.title.hasPrefix("note.txt") }.map { "\($0.frame)" } ?? "gone"); s.control.close()
+
+case "fit":   // narrows the window and stays connected, for the test that kills the host
+    let s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty()), w = c.windows.first { $0.title.hasPrefix("note.txt") }!
+    let g: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct))
+    let _: Empty = try await s.control.request(T.fit, FitRequest(stream: g.stream, size: Size(320, w.frame.h)))
+    try await Task.sleep(nanoseconds: 30_000_000_000)
+
+case "scrolling":   // steady scrolling, then stillness: how the picture keeps up, and when it comes back sharp
+    let s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty()), secs = args.count > 1 ? Double(args[1])! : 8
+    let w = c.windows.first { $0.title.hasPrefix("note.txt") }!
+    let g: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct, kbps: 5000))
+    try await wait("first frame", 15) { !s.inbox.video.isEmpty }
+    var replies: [Double] = [], n = 0
+    let began = Date()
+    while Date().timeIntervalSince(began) < secs {
+        n += 1; s.control.send(T.input, Input(seq: n, stream: g.stream, revision: g.revision, kind: .scroll, at: Point(100, 200), delta: Point(0, (n / 40) % 2 == 0 ? -30 : 30)))
+        if n % 20 == 0 { let t = Date(); let _: Catalog = try await s.control.request(T.catalog, Empty()); replies.append(Date().timeIntervalSince(t) * 1000) }
+        try await Task.sleep(nanoseconds: 33_000_000)
+    }
+    let moving = s.inbox.video.filter { $0.2 > began }, stopped = Date()
+    try await Task.sleep(nanoseconds: 4_000_000_000)
+    let still = s.inbox.video.filter { $0.2 > stopped }
+    print(String(format: "scrolling: %.1f fps, %.0f kbps, control round trip p50 %.0f ms p95 %.0f ms; %d more frames after stopping, largest %d bytes, the last %.0f ms after", Double(moving.count) / secs, Double(moving.reduce(0) { $0 + $1.1 }) * 8 / 1000 / secs, percentile(replies, 0.5), percentile(replies, 0.95), still.count, still.map(\.1).max() ?? 0, (still.last?.2.timeIntervalSince(stopped) ?? 0) * 1000))
+    s.control.close()
 
 case "watch":
     let s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty()), secs = args.count > 1 ? Double(args[1])! : 5
@@ -103,6 +150,9 @@ case "unlock":
         var d = Data("P6 \(v.width) \(v.height) 255\n".utf8); let p = v.pixels
         for i in stride(from: 0, to: p.count, by: 4) { d.append(p[i + 2]); d.append(p[i + 1]); d.append(p[i]) }
         try d.write(to: URL(fileURLWithPath: args[2]))
+    }
+    if args[1] != NSUserName() {   // another account can look at the lock screen but not open it
+        v.close(); before.control.close(); print("not the session's owner, so unlocking wasn't tried"); break
     }
     v.pointer(x: v.width / 2, y: v.height / 2, down: false); v.key(ScreenSharingClient.escapeKey)
     try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -207,7 +257,7 @@ case "mac-e2e":
         script.arguments = ["-e", "tell application \"TextEdit\" to display dialog \"Delete the draft?\" buttons {\"Keep\", \"Delete\"} default button \"Keep\""]
         script.standardOutput = out
         try script.run(); defer { script.terminate() }
-        do { try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil } } catch { try await pause(100); print("osascript running: \(script.isRunning)"); throw error }
+        do { try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil } } catch { try await pause(100); print("osascript running: \(script.isRunning)"); dumpWindows("com.apple.TextEdit"); throw error }
         try await wait("dialog", 1) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
         let d = s.inbox.latest(T.dialog, DialogChanged.self)!.dialog!
         print("dialog: \(d.title.debugDescription) \(d.message.debugDescription) \(d.buttons.map(\.title))")

@@ -24,6 +24,11 @@ class DeviceIdentity(val key: PrivateKey, val certificate: X509Certificate)
 
 @Serializable data class PairedHost(val name: String, val fingerprint: String, val addresses: List<String>, val port: Int, val own: List<String> = emptyList()) {
     val all get() = (own + addresses).distinct()
+    companion object {
+        fun saved(c: android.content.Context) = prefs(c).getString("hosts", null)?.let { runCatching { wire.decodeFromString<List<PairedHost>>(it) }.getOrNull() } ?: emptyList()
+        fun current(c: android.content.Context) = saved(c).let { l -> l.firstOrNull { it.fingerprint == prefs(c).getString("host", null) } ?: l.firstOrNull() }
+        fun prefs(c: android.content.Context) = c.getSharedPreferences("denreach", android.content.Context.MODE_PRIVATE)!!
+    }
 }
 
 private const val JSON = 0
@@ -49,6 +54,7 @@ class Link private constructor(private val socket: SSLSocket, val fingerprint: B
 
     private fun frame(kind: Int, b: ByteArray) = ByteBuffer.allocate(b.size + 5).putInt(b.size).put(kind.toByte()).put(b).array()
     fun sendRaw(b: ByteArray) { out.trySend(frame(JSON, b)) }
+    fun sendFrame(kind: Int, b: ByteArray) { out.trySend(frame(kind, b)) }
     inline fun <reified B> send(type: String, body: B) = sendRaw(Message.encode(type, body))
 
     suspend inline fun <reified B, reified R> request(type: String, body: B, timeout: Long = 15_000): R = requestRaw(timeout) { Message.encode(type, body, it) }.body()

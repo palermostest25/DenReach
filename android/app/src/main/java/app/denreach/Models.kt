@@ -24,9 +24,11 @@ import kotlin.math.round
 
 enum class Status(val text: String) { Locked("Locked"), Connecting("Connecting…"), Ready("Ready"), MacLocked("The Mac is locked"), LoggedOut("Nobody is signed in"), Unreachable("Can’t reach the Mac"), Refused("Not allowed"), Busy("Another device is in control") }
 
+fun hello(c: Context, role: String) = Hello(role = role, device = Settings.Global.getString(c.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+
 class AppModel(app: Application) : AndroidViewModel(app) {
-    val prefs = app.getSharedPreferences("denreach", Context.MODE_PRIVATE)!!
-    var hosts by mutableStateOf(prefs.getString("hosts", null)?.let { runCatching { wire.decodeFromString<List<PairedHost>>(it) }.getOrNull() } ?: emptyList()); private set
+    val prefs = PairedHost.prefs(app)
+    var hosts by mutableStateOf(PairedHost.saved(app)); private set
     var current by mutableStateOf(prefs.getString("host", null)); private set
     var status by mutableStateOf(Status.Locked); private set
     var why by mutableStateOf(""); private set
@@ -54,12 +56,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun editHost(f: (PairedHost) -> PairedHost) { val h = host ?: return; save(hosts.map { if (it.fingerprint == h.fingerprint) f(it) else it }) }
 
     suspend fun unlocked(): DeviceIdentity {
-        // The key stops working five minutes after an unlock, so a later connection asks again.
-        identity?.let { if (System.currentTimeMillis() - unlockedAt < 270_000) return it }
+        // The key stops working fifteen minutes after an unlock, so a later connection asks again.
+        identity?.let { if (System.currentTimeMillis() - unlockedAt < (Vault.VALID - 30) * 1000L) return it }
         return Vault.unlock(activity ?: throw WireError("locked", "DenReach is locked.")).also { identity = it; unlockedAt = System.currentTimeMillis() }
     }
-    fun hello(role: String, takeover: Boolean = false, pairing: String? = null) = Hello(role = role, session = if (role == "media") link?.welcome?.session else null, takeover = if (takeover) true else null, pairing = pairing,
-        device = Settings.Global.getString(getApplication<Application>().contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+    fun hello(role: String, takeover: Boolean = false, pairing: String? = null) = hello(getApplication(), role).copy(session = if (role == "media") link?.welcome?.session else null, takeover = if (takeover) true else null, pairing = pairing)
 
     // Connection
 
@@ -126,6 +127,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { if (link === l) report(e) }
     }
     fun report(e: Throwable) { if (e !is CancellationException) notice = e.message ?: "Something went wrong." }
+
+    /** Opens a fresh connection and waits for a decoded picture by each kind of video. A working connection alone proves little. */
+    suspend fun testRoute(step: (String, Boolean, String) -> Unit) {
+        val h = host ?: return; val id = unlocked()
+        disconnect()
+        val began = System.currentTimeMillis(); fun ms(t: Long) = "${System.currentTimeMillis() - t} ms"
+        val l = Link.open(id, h.all, h.port, hello("control")) { it.hex() == h.fingerprint }
+        try {
+            step("Reached ${h.name}", true, "${l.address} in ${ms(began)}")
+            if (l.welcome.state.desktop != "ready" && l.welcome.state.desktop != "displayAsleep") return step("See the screen", false, "The Mac is locked, so there was no picture to test.")
+            val d = l.request<Empty, Catalog>("catalog", Empty()).displays.firstOrNull() ?: return step("See the screen", false, "The Mac has no display awake.")
+            for (t in listOf("webrtc", "direct").filter { it in l.welcome.capabilities }) {
+                val p = Player(getApplication()); val start = System.currentTimeMillis(); val first = CompletableDeferred<String>()
+                p.onFrame = { first.complete("First picture in ${ms(start)}") }; p.onSignal = { l.send("rtc", it) }
+                val texture = android.graphics.SurfaceTexture(false); p.attach(texture)
+                val media = if (t == "direct") Link.open(id, listOf(l.address), h.port, hello(getApplication(), "media").copy(session = l.welcome.session), setUp = { m -> m.onFrame = { k, b -> if (k == VIDEO) p.direct(b) } }) { it.hex() == h.fingerprint } else null
+                val held = ArrayList<Message>(); var ready = false
+                l.onMessage = { m -> if (m.type == "rtc") viewModelScope.launch { if (ready) p.signal(m.body()) else held += m } }
+                try {
+                    val g = l.request<StreamRequest, StreamGeometry>("stream.start", StreamRequest(Target("display", d.id), t, kbps = 5000), 20_000)
+                    p.start(t, g); ready = true; held.forEach { p.signal(it.body()) }
+                    val r = withTimeoutOrNull(6000) { first.await() }
+                    step(if (t == "webrtc") "Low-delay video" else "Direct video", r != null, r ?: if (t == "webrtc") "Blocked on this route. DenReach will use direct video." else "No picture arrived.")
+                } finally { p.stop(); p.detach(); texture.release(); media?.close() }
+                l.request<Empty, Empty>("stream.stop", Empty())
+            }
+        } finally { l.close() }
+    }
 
     // Opening things
 
@@ -272,6 +301,20 @@ class SessionModel(val model: AppModel, private val link: Link) {
         val v = viewport ?: return; val s = overview
         if (s != null) { viewport = v.zoom(s / v.scale, view.w / 2, view.h / 2).let { n -> focus?.rect?.let(n::center) ?: n }; overview = null }
         else { viewport = v.zoom(v.fitScale / v.scale, view.w / 2, view.h / 2); overview = v.scale }
+    }
+    /** Precise tap. Touching zooms in, a mark above the finger shows the spot, lifting clicks it and zooms back. */
+    var precise by mutableStateOf(false); private set
+    var mark by mutableStateOf<Pt?>(null); private set
+    private var beforeLens: Viewport? = null
+    fun togglePrecise() { precise = !precise; if (precise) say("Touch, slide to aim, lift to click") }
+    fun lens(x: Double, y: Double, down: Boolean = false, up: Boolean = false, cancel: Boolean = false) {
+        if (!live) return
+        val at = Pt(x, max(y - 56, 0.0))
+        if (down) viewport?.let { beforeLens = it; following = false; viewport = it.zoom(2.5, at.x, at.y) }
+        mark = at
+        if (!up && !cancel) return
+        if (up) viewport?.toContent(at.x, at.y)?.let { cursor = it; send("click", it, "left", 1) }
+        beforeLens?.let { viewport = it }; beforeLens = null; mark = null; precise = false; following = true
     }
     fun returnToFocus() { following = true; focus?.rect?.let { viewport = viewport?.center(it) } }
     fun lookAt(x: Double, y: Double) { viewport = viewport?.center(Rect(x, y, 0.0, 0.0)); following = false; map() }

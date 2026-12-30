@@ -136,6 +136,8 @@ enum Dialogs {
             case kAXButtonRole:
                 if [kAXCloseButtonSubrole, kAXMinimizeButtonSubrole, kAXZoomButtonSubrole, kAXFullScreenButtonSubrole].contains(e.subrole) { return false }
                 buttons.append(e); return false
+            // AppleScript puts its message in a text area nobody can edit. That is still just a message.
+            case kAXTextAreaRole where !e.settable(kAXValueAttribute): if let t = e.text, !t.isEmpty { texts.append(t) }; return false
             // Anything to fill in or choose means a title and buttons wouldn't tell the whole story.
             case kAXTextFieldRole, kAXTextAreaRole, kAXPopUpButtonRole, kAXComboBoxRole, kAXTableRole, kAXOutlineRole, kAXBrowserRole, "AXWebArea": plain = false; return false
             default: return true

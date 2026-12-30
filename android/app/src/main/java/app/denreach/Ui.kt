@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
@@ -54,7 +55,7 @@ import java.util.Date
     MaterialTheme(if (Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(c) else dynamicLightColorScheme(c) } else if (dark) darkColorScheme() else lightColorScheme(), content = content)
 }
 
-private enum class Page { Home, Files, Settings }
+private enum class Page { Home, Files, Settings, Away, Unlock }
 
 @Composable fun Root(model: AppModel) {
     var page by remember { mutableStateOf(Page.Home) }
@@ -64,8 +65,10 @@ private enum class Page { Home, Files, Settings }
         model.hosts.isEmpty() -> Welcome(model)
         s != null -> key(s) { SessionScreen(model, s) }
         page == Page.Files -> FilesScreen(model) { page = Page.Home }
-        page == Page.Settings -> SettingsScreen(model) { page = Page.Home }
-        else -> Home(model, { page = Page.Files }, { page = Page.Settings })
+        page == Page.Settings -> SettingsScreen(model, { page = Page.Away }) { page = Page.Home }
+        page == Page.Away -> AwayScreen(model) { page = Page.Home }
+        page == Page.Unlock -> UnlockScreen(model) { page = Page.Home }
+        else -> Home(model, { page = Page.Files }, { page = Page.Settings }, { page = Page.Away }, { page = Page.Unlock })
     }
     model.notice?.let { AlertDialog({ model.notice = null }, { TextButton({ model.notice = null }) { Text("OK") } }, text = { Text(it) }) }
 }
@@ -144,7 +147,7 @@ private enum class Page { Home, Files, Settings }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun Home(model: AppModel, files: () -> Unit, settings: () -> Unit) {
+@Composable private fun Home(model: AppModel, files: () -> Unit, settings: () -> Unit, away: () -> Unit, unlock: () -> Unit) {
     var search by remember { mutableStateOf("") }; var editing by remember { mutableStateOf(false) }; var macs by remember { mutableStateOf(false) }
     val scan = scanner(model)
     Scaffold(topBar = { TopAppBar({ Column(Modifier.clickable(enabled = model.hosts.size > 1) { macs = true }) { Text(model.host?.name ?: "Mac"); DropdownMenu(macs, { macs = false }) { model.hosts.forEach { h -> DropdownMenuItem({ Text(h.name) }, { macs = false; model.select(h) }) } } } }, actions = { IconButton(settings) { Icon(Icons.Outlined.Settings, "Settings") } }) },
@@ -159,7 +162,7 @@ private enum class Page { Home, Files, Settings }
             @Composable fun resume() { if (model.lastApp.isNotEmpty() && search.isEmpty()) Button({ model.open(model.lastApp) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 72.dp), shape = RoundedCornerShape(20.dp)) {
                 model.icons[model.lastApp]?.let { Image(it.asImageBitmap(), null, Modifier.size(44.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text("Resume", style = MaterialTheme.typography.titleLarge); Text(model.lastAppName) }; Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) } }
-            if (model.status != Status.Ready || c == null) Column(Modifier.widthIn(max = 560.dp)) { status(); Trouble(model, scan) }
+            if (model.status != Status.Ready || c == null) Column(Modifier.widthIn(max = 560.dp)) { status(); Trouble(model, scan, away, unlock) }
             else {
                 @Composable fun find() = OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), placeholder = { Text("Apps and windows") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
                 val hit = { s: String -> search.isEmpty() || s.contains(search, true) }
@@ -179,14 +182,16 @@ private enum class Page { Home, Files, Settings }
     if (editing) PinEditor(model) { editing = false }
 }
 
-@Composable private fun Trouble(model: AppModel, scan: () -> Unit) = Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+@Composable private fun Trouble(model: AppModel, scan: () -> Unit, away: () -> Unit, unlock: () -> Unit) = Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
     when (model.status) {
         Status.Locked -> { Text("DenReach is locked."); Button({ model.connect() }) { Text("Unlock") } }
-        Status.MacLocked -> Text("DenReach stops showing the screen while the Mac is locked, and never handles your Mac password. Unlock it at the Mac, or with macOS Screen Sharing if you set that up. This page changes by itself once it’s unlocked. Files still work.")
+        Status.MacLocked -> { val can = "screenSharing" in model.capabilities
+            Text("DenReach shows nothing while the Mac is locked. Unlock it at the Mac" + if (can) ", or from here with your Mac password." else ", or turn on “Unlock through Screen Sharing” in DenReach on the Mac before you leave.")
+            if (can) Button(unlock) { Text("Unlock…") }; Text("Files still work.") }
         Status.LoggedOut -> Text("Someone needs to sign in at the Mac before it can be used from here.")
         Status.Busy -> { Text(model.why); Button({ model.connect(true) }) { Text("Take over") } }
         Status.Refused -> { Text(model.why); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(scan) { Text("Pair again") }; OutlinedButton({ model.connect() }) { Text("Try again") } } }
-        Status.Unreachable -> { Text(model.why); Text("Away from home, turn on your VPN first."); Button({ model.connect() }) { Text("Try again") } }
+        Status.Unreachable -> { Text(model.why); Text("Away from home, turn on your VPN first."); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ model.connect() }) { Text("Try again") }; OutlinedButton(away) { Text("Check the connection") } } }
         else -> {}
     }
 }
@@ -247,6 +252,7 @@ private enum class Page { Home, Files, Settings }
             Column(Modifier.weight(1f)) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     AndroidView({ c -> CanvasView(c, s).also { canvas = it } }, Modifier.fillMaxSize().semantics { contentDescription = "${s.title} on your Mac. Use Read to hear its text." }) { v -> v.mods = mods; v.onMods = { mods = it }; v.place(s.viewport) }
+                    s.mark?.let { m -> Icon(Icons.Outlined.MyLocation, null, Modifier.offset((m.x - 18).dp, (m.y - 18).dp).size(36.dp), MaterialTheme.colorScheme.primary) }
                     if (!s.live) Surface(Modifier.align(Alignment.Center), RoundedCornerShape(16.dp), tonalElevation = 4.dp) { Row(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(24.dp)); Text("Opening ${s.title}…") } }
                     s.previous?.let { p -> ElevatedButton({ s.backToWindow() }, Modifier.align(Alignment.TopStart).padding(8.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text("Back to ${model.name(p.first)}") } }
                     if (s.panning && s.canPan) MiniMap(s, Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -276,6 +282,7 @@ private enum class Page { Home, Files, Settings }
                 @Composable fun entry(t: String, i: ImageVector, f: () -> Unit) = DropdownMenuItem({ Text(t) }, { menu = false; f() }, leadingIcon = { Icon(i, null) })
                 entry("Disconnect", Icons.Outlined.Cancel) { model.leaveSession() }
                 entry(if (s.trackpad) "Use direct touch" else "Use as trackpad", Icons.Outlined.TouchApp) { s.useTrackpad(!s.trackpad) }
+                entry("Precise tap", Icons.Outlined.MyLocation) { s.togglePrecise() }
                 HorizontalDivider()
                 entry("Larger", Icons.Outlined.ZoomIn) { s.step(1.18) }; entry("Smaller", Icons.Outlined.ZoomOut) { s.step(0.85) }
                 entry(if (s.overview != null) "Back to reading size" else "Overview", Icons.Outlined.ZoomOutMap) { s.toggleOverview() }
@@ -352,7 +359,9 @@ private enum class Page { Home, Files, Settings }
             Text("Inserted, not sent", style = MaterialTheme.typography.titleLarge); Text("Look at it on the Mac, then press Return there if you’re ready.")
             Button({ s.key("return"); done() }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Press Return on the Mac") }; OutlinedButton(done, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Look first") }
         } else {
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp), label = { Text("Text for ${s.title}") }, textStyle = LocalTextStyle.current.copy(fontFamily = if (s.isTerminal) FontFamily.Monospace else FontFamily.Default),
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus), label = { Text("Text for ${s.title}") }, textStyle = LocalTextStyle.current.copy(fontFamily = if (s.isTerminal) FontFamily.Monospace else FontFamily.Default),
                 keyboardOptions = if (s.isTerminal) KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Password) else KeyboardOptions(KeyboardCapitalization.Sentences))
             if (s.focus?.editable != true) Text("Tap a text field on the Mac first.", style = MaterialTheme.typography.bodySmall)
             if (checking) {
@@ -365,7 +374,7 @@ private enum class Page { Home, Files, Settings }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun SettingsScreen(model: AppModel, done: () -> Unit) {
+@Composable private fun SettingsScreen(model: AppModel, away: () -> Unit, done: () -> Unit) {
     val prefs = model.prefs; val c = LocalContext.current; val scope = rememberCoroutineScope(); val scan = scanner(model)
     var address by remember { mutableStateOf("") }; var direct by remember { mutableStateOf(prefs.getString("transport", "auto") == "direct") }; var kbps by remember { mutableIntStateOf(prefs.getInt("kbps", 0)) }; var hold by remember { mutableFloatStateOf(prefs.getFloat("hold", 0.45f)) }
     fun awake(m: Int) { scope.launch { runCatching { model.link?.request<AwakeRequest, Empty>("awake", AwakeRequest(m)) }.onFailure(model::report) } }
@@ -375,6 +384,7 @@ private enum class Page { Home, Files, Settings }
             @Composable fun head(t: String) = Text(t, Modifier.padding(16.dp, 20.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             model.host?.let { h ->
                 head(h.name)
+                ListItem({ Text("Test away access") }, Modifier.clickable(onClick = away))
                 h.own.forEach { a -> ListItem({ Text(a) }, trailingContent = { IconButton({ model.editHost { it.copy(own = it.own - a) } }) { Icon(Icons.Outlined.Delete, "Remove $a") } }) }
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(address, { address = it }, Modifier.weight(1f), label = { Text("VPN name or address") }, singleLine = true); TextButton({ model.editHost { it.copy(own = it.own + address.trim()) }; address = "" }, enabled = address.isNotBlank()) { Text("Add") } }
                 model.hostState?.let { st ->

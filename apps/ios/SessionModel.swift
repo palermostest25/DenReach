@@ -165,6 +165,21 @@ import SwiftUI
         withAnimation(motion) { viewport = v }
     }
     var inOverview: Bool { beforeOverview != nil }
+    // MARK: Precision tap. Touching zooms in, a mark above the finger shows the spot, lifting clicks it and zooms back.
+
+    @Published private(set) var precise = false
+    @Published private(set) var mark: CGPoint?
+    private var beforeLens: Viewport?
+    func togglePrecise() { precise.toggle(); if precise { say("Touch, slide to aim, lift to click") } }
+    func lens(_ p: CGPoint, began: Bool, ended: Bool, cancelled: Bool = false) {
+        guard live else { return }
+        if began, var v = viewport { beforeLens = v; v.zoom(by: 2.5, around: Point(p.x, max(p.y - 56, 0))); following = false; viewport = v }
+        mark = CGPoint(x: p.x, y: max(p.y - 56, 0))
+        guard ended || cancelled else { return }
+        if ended, let c = content(mark!) { cursor = c; send(.click, at: c, button: .left, count: 1) }
+        if let b = beforeLens { withAnimation(motion) { viewport = b } }
+        beforeLens = nil; mark = nil; precise = false; following = true
+    }
     func returnToFocus() {
         following = true
         if let r = focus?.rect, var v = viewport { v.center(on: r); withAnimation(motion) { viewport = v } }

@@ -24,14 +24,15 @@ jobs:
       - run: scripts/build.sh host Debug
       - name: Drive a real TextEdit window
         run: |
-          # This runner is thrown away afterwards. Give its account a known password and turn on Screen Sharing.
-          export MAC_PASSWORD="ci-$RANDOM$RANDOM"
-          sudo dscl . -passwd /Users/$(whoami) "$MAC_PASSWORD" || sudo sysadminctl -resetPasswordFor $(whoami) -newPassword "$MAC_PASSWORD"
+          # This runner is thrown away afterwards. Turn on Screen Sharing and add a user to sign in to it with.
+          # Another user can't unlock the runner's session, so that last step needs a real Mac.
+          export MAC_USER=reach MAC_PASSWORD="Ci-$RANDOM$RANDOM-x"
+          sudo sysadminctl -addUser "$MAC_USER" -password "$MAC_PASSWORD" -admin
           sudo launchctl enable system/com.apple.screensharing
           sudo launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.screensharing.plist || true
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -users $(whoami) -privs -all -restart -agent || true
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -users $MAC_USER -privs -all -restart -agent || true
           sleep 2; nc -z 127.0.0.1 5900 && echo "Screen Sharing is listening"
-          UNLOCK=1 LOCK=1 scripts/mac-e2e.sh
+          CONSTRAIN=1 UNLOCK=1 LOCK=1 scripts/mac-e2e.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: mac-e2e, path: build/e2e }

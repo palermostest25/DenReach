@@ -8,7 +8,7 @@ struct HomeView: View {
     @State private var sheet: Sheet?
     @State private var reorder = false
     @ScaledMetric private var big = 76.0
-    enum Sheet: String, Identifiable { case files, settings, away; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case files, settings, away, unlock; var id: String { rawValue } }
 
     var body: some View {
         NavigationStack {
@@ -49,10 +49,11 @@ struct HomeView: View {
             }
         }
         .sheet(item: $sheet) { s in
-            switch s { case .files: FilesView(); case .settings: SettingsView(); case .away: AwayTestView() }
+            switch s { case .files: FilesView(); case .settings: SettingsView(); case .away: AwayTestView(); case .unlock: UnlockView() }
         }
         .sheet(isPresented: $reorder) { PinOrder() }
     }
+    private var canUnlock: Bool { model.status == .macLocked && model.capabilities.contains(Capability.screenSharing) }
     private var filesPossible: Bool { model.link != nil }
 
     private var header: some View {
@@ -91,9 +92,10 @@ struct HomeView: View {
             note("DenReach is locked.") { Button("Unlock") { model.connect() }.buttonStyle(.borderedProminent) }
         case .macLocked, .loggedOut:
             note(model.status == .macLocked
-                 ? "DenReach stops showing the screen while the Mac is locked, and never handles your Mac password. Unlock it at the Mac, or with macOS Screen Sharing if you set that up. This page changes by itself once it’s unlocked."
+                 ? "DenReach shows nothing while the Mac is locked. Unlock it at the Mac" + (canUnlock ? ", or from here with your Mac password." : ", or turn on “Unlock through Screen Sharing” in DenReach on the Mac before you leave.")
                  : "Someone needs to sign in at the Mac before it can be used from here.") {
-                if model.hostState != nil { Text("Files still work.").foregroundStyle(.secondary) }
+                if canUnlock { Button("Unlock…") { sheet = .unlock }.buttonStyle(.borderedProminent) }
+                Text("Files still work.").foregroundStyle(.secondary)
             }
         case .busy: note("Only one device controls the Mac at a time.") { Button("Take over") { model.connect(takeover: true) }.buttonStyle(.borderedProminent) }
         case .refused(let why): note(why) { Button("Pair again") { model.pairing = .scan }.buttonStyle(.borderedProminent); Button("Try again") { model.connect() } }

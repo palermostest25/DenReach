@@ -62,6 +62,12 @@ class CanvasView(context: Context, private val session: SessionModel) : FrameLay
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return mouse(e)
         if (e.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
+        if (session.precise) {
+            removeCallbacks(hold)
+            val x = dp(e.x); val y = dp(e.y)
+            when (e.actionMasked) { MotionEvent.ACTION_DOWN -> session.lens(x, y, down = true); MotionEvent.ACTION_MOVE -> session.lens(x, y); MotionEvent.ACTION_UP -> session.lens(x, y, up = true); MotionEvent.ACTION_CANCEL -> session.lens(x, y, cancel = true) }
+            mode = Mode.Done; return true
+        }
         val n = e.pointerCount
         val cx = (0 until n).sumOf { e.getX(it).toDouble() }.toFloat() / n; val cy = (0 until n).sumOf { e.getY(it).toDouble() }.toFloat() / n
         when (e.actionMasked) {

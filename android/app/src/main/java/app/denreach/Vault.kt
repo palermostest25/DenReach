@@ -21,9 +21,9 @@ import javax.security.auth.x500.X500Principal
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** This device's key. It can't leave the Android Keystore, and works only for a few minutes after the owner unlocks it. */
+/** This device's key. It can't leave the Android Keystore, and works only for a while after the owner unlocks it. */
 object Vault {
-    private const val VALID = 300
+    const val VALID = 900
 
     suspend fun unlock(a: Activity): DeviceIdentity {
         val secure = a.getSystemService(KeyguardManager::class.java).isDeviceSecure
@@ -34,6 +34,18 @@ object Vault {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!ks.containsAlias(alias)) create(a, alias, secure)
         return DeviceIdentity(ks.getKey(alias, null) as PrivateKey, ks.getCertificate(alias) as X509Certificate)
+    }
+
+    /** For Android's file picker, which can't show the prompt. Works only while a recent unlock still counts. */
+    fun withoutAsking(c: Context): DeviceIdentity {
+        val secure = c.getSystemService(KeyguardManager::class.java).isDeviceSecure
+        val locked = WireError("locked", "Open DenReach and unlock it, then try again.")
+        if (!secure && !BuildConfig.DEBUG) throw locked
+        val alias = if (secure) "device" else "debug"
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val k = ks.getKey(alias, null) as? PrivateKey ?: throw locked
+        try { java.security.Signature.getInstance("SHA256withECDSA").apply { initSign(k); update(0); sign() } } catch (_: java.security.GeneralSecurityException) { throw locked }
+        return DeviceIdentity(k, ks.getCertificate(alias) as X509Certificate)
     }
 
     private fun create(c: Context, alias: String, secure: Boolean) {
