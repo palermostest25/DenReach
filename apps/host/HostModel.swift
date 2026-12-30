@@ -59,6 +59,10 @@ import SystemConfiguration
         #if DEBUG
         if let f = ProcessInfo.processInfo.environment["DENREACH_LINK_FILE"], let server {
             try? "\(server.pairingLink().link.url.absoluteString)".write(toFile: f, atomically: true, encoding: .utf8)
+            // The interface test cuts the video connection by creating this file.
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+                if (try? FileManager.default.removeItem(atPath: f + ".drop")) != nil { server.dropMedia() }
+            }
         }
         #endif
     }

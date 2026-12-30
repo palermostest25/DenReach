@@ -30,7 +30,8 @@ while let line = readLine() {
     case "lock": backend.set(desktop: .locked); await server.stateChanged()
     case "unlock": backend.set(desktop: .ready); await server.stateChanged()
     case "revoke": for d in server.devices.devices { await server.revoke(d.fingerprint) }
-    default: print("pair, lock, unlock or revoke")
+    case "drop": server.dropMedia()
+    default: print("pair, lock, unlock, revoke or drop")
     }
 }
 while true { try await Task.sleep(nanoseconds: 1 << 40) }

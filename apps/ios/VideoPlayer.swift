@@ -17,6 +17,11 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     let view = UIView()
     var onFrame: ((Size) -> Void)?       // main thread
     var onSignal: ((RTCSignal) -> Void)?
+    /// The decoder has lost its place and needs a complete picture. The Mac only sends one when asked.
+    var onStuck: (() -> Void)?
+    /// WebRTC was working and has stopped.
+    var onLost: (() -> Void)?
+    private var stuck = false, asked = Date.distantPast
     var geometry: StreamGeometry?
     private let direct = LayerView()
     private var metal: RTCMTLVideoView?
@@ -36,7 +41,7 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     }
 
     @MainActor func start(_ t: StreamRequest.Transport, stream s: Int) {
-        stream = s; first = true
+        stream = s; first = true; stuck = false
         direct.isHidden = t != .direct
         trace = "started \(t.rawValue) \(s)"
         guard t == .webrtc else {
@@ -99,7 +104,7 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
     func peerConnection(_ p: RTCPeerConnection, didAdd s: RTCMediaStream) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove s: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ p: RTCPeerConnection) {}
-    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) { DispatchQueue.main.async { [self] in if p === pc { trace += ", ice \(s.rawValue)" } } }
+    func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceConnectionState) { DispatchQueue.main.async { [self] in if p === pc { trace += ", ice \(s.rawValue)"; if s == .failed, !first { onLost?() } } } }
     func peerConnection(_ p: RTCPeerConnection, didChange s: RTCIceGatheringState) {}
     func peerConnection(_ p: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
     func peerConnection(_ p: RTCPeerConnection, didOpen d: RTCDataChannel) {}
@@ -135,7 +140,14 @@ final class VideoPlayer: NSObject, RTCPeerConnectionDelegate, RTCVideoRenderer, 
             DispatchQueue.main.async { [self] in
                 guard h.stream == stream else { return }
                 let r = direct.display.sampleBufferRenderer
-                if r.status == .failed { r.flush() }
+                if r.status == .failed || r.requiresFlushToResumeDecoding { r.flush(); stuck = true }
+                if stuck {
+                    guard h.keyframe else {
+                        if Date().timeIntervalSince(asked) > 1 { asked = Date(); onStuck?() }
+                        return
+                    }
+                    stuck = false
+                }
                 if first { first = false; trace += ", first frame" }
                 r.enqueue(b)
                 onFrame?(Size(Double(dim.width), Double(dim.height)))

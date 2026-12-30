@@ -234,7 +234,8 @@ class SessionModel(val model: AppModel, private val link: Link) {
     private var cursor = Pt(0.0, 0.0)
     private var directOnly = prefs.getString("transport", "auto") == "direct" || "webrtc" !in model.capabilities
 
-    init { player.onFrame = { if (!live) { live = true; fallback?.cancel() } }; player.onSignal = { link.send("rtc", it) } }
+    init { player.onFrame = { if (!live) { live = true; fallback?.cancel() } }; player.onSignal = { link.send("rtc", it) }
+        player.onStuck = { link.send("stream.refresh", Empty()) }; player.onLost = { if (live) { directOnly = true; reopen() } } }
 
     val isDesktop get() = geometry?.target?.kind == "display"
     val isTerminal get() = app in setOf("com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty")
@@ -269,11 +270,19 @@ class SessionModel(val model: AppModel, private val link: Link) {
             }
         }
     }
+    /** Video stopped while the rest still works. Opens the same thing again at the same size. */
+    private fun reopen() { restoreScale = viewport?.scale; retry() }
+    private fun mediaClosed(l: Link?) { scope.launch {
+        if (l == null || media !== l) return@launch
+        media = null
+        delay(500)   // if the Mac itself has gone, this session ends in the meantime
+        if (media == null) reopen()
+    } }
     fun retry() { wanted?.let { begin(it, directOnly) } }
     private suspend fun openMedia() {
         if (media?.open == true) return
         val h = model.host ?: return
-        media = Link.open(model.unlocked(), listOf(link.address) + h.all, h.port, model.hello("media"), setUp = { l -> l.onFrame = { k, b -> if (k == VIDEO) player.direct(b) else if (k == AUDIO) audio.play(b) } }) { it.hex() == h.fingerprint }
+        media = Link.open(model.unlocked(), listOf(link.address) + h.all, h.port, model.hello("media"), setUp = { l -> l.onClose = { mediaClosed(l) }; l.onFrame = { k, b -> if (k == VIDEO) player.direct(b) else if (k == AUDIO) audio.play(b) } }) { it.hex() == h.fingerprint }
     }
     fun end() { scope.cancel(); player.stop(); audio.stop(); media?.close(); link.send("stream.stop", Empty()) }
 

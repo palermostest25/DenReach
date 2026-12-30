@@ -104,6 +104,9 @@ public final class HostServer: @unchecked Sendable {
     }
 
     /// The Mac's Stop button.
+    /// For tests: cuts the video connection and nothing else, as a flaky network can.
+    public func dropMedia() { lock.withLock { control }?.dropMedia() }
+
     public func stopSession(_ why: WireError = WireError(.notAllowed, "Stopped on the Mac.")) async {
         await lock.withLock { control }?.end(why)
     }
@@ -328,6 +331,8 @@ final class ControlSession: @unchecked Sendable {
             idle.open()
         } else { await idle.wait() }
     }
+
+    func dropMedia() { lock.withLock { media }?.close() }
 
     func stopStream() async {
         let s = lock.withLock { let s = stream; stream = nil; return s }

@@ -18,6 +18,12 @@ import org.webrtc.*
 class Player(private val context: Context) {
     var onFrame: () -> Unit = {}
     var onSignal: (RTCSignal) -> Unit = {}
+    /** The decoder needs a complete picture. The Mac only sends one when asked. */
+    var onStuck: () -> Unit = {}
+    /** WebRTC was working and has stopped. */
+    var onLost: () -> Unit = {}
+    private var asked = 0L
+    private fun stuck() { val n = System.nanoTime(); if (n - asked > 1_000_000_000) { asked = n; main.post { if (stream != 0) onStuck() } } }
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("decode").apply { start() }
     private val worker = Handler(thread.looper)
@@ -58,13 +64,13 @@ class Player(private val context: Context) {
         val h = VideoHeader.parse(b) ?: return@post
         // Video has its own connection, so the first frames can beat the news of which stream they belong to.
         if (h.stream != stream || surface == null) {
-            if (h.stream >= stream) { if (h.keyframe) held.clear(); if (held.size < 120) held.addLast(b) }
+            if (h.stream >= stream) { if (h.keyframe) held.clear(); if (held.size < 120) held.addLast(b) else held.clear() }
             return@post
         }
         val s = surface!!
         // A keyframe carries its parameter sets, so a new size just needs a new decoder.
         if (h.keyframe) { queue.clear(); if (codec == null || h.revision != revision) { releaseCodec(); revision = h.revision; make(s) } }
-        if (codec == null) return@post
+        if (codec == null) return@post stuck()
         queue.addLast(b to h); feed()
     }
     private val held = ArrayDeque<ByteArray>()
@@ -113,7 +119,7 @@ class Player(private val context: Context) {
                 (t.receiver.track() as? VideoTrack)?.addSink { f -> renderer?.onFrame(f); main.post { if (stream == id) onFrame() } }
             }
             override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
-            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {}
+            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) { if (s == PeerConnection.IceConnectionState.FAILED) main.post { if (stream == id) onLost() } }
             override fun onIceConnectionReceivingChange(b: Boolean) {}
             override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) {}
             override fun onIceCandidatesRemoved(c: Array<out IceCandidate>?) {}

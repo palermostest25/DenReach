@@ -82,9 +82,19 @@ final class UITests: XCTestCase {
         XCTAssert(app.buttons["Press Return on the Mac"].waitForExistence(timeout: 30)); shot("13 inserted")
         tap(app.buttons["Look first"]); sleep(1)
 
+        // Cut only the video connection. The app must open it again by itself.
+        let direct = app.descendants(matching: .any)["stream-direct"]
+        if direct.exists, let drop = ProcessInfo.processInfo.environment["DENREACH_DROP"] {
+            let before = direct.value as? String ?? ""
+            XCTAssert(FileManager.default.createFile(atPath: drop, contents: nil))
+            let reopened = NSPredicate { _, _ in let v = direct.exists ? direct.value as? String ?? "" : ""; return v != before && v.contains("first frame") }
+            let ok = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reopened, object: nil)], timeout: 60) == .completed
+            print("MEASURE after losing the video connection: '\(before)' became '\(direct.exists ? direct.value ?? "" : "nothing")'"); shot("13b reopened"); XCTAssert(ok, "video opens again")
+        }
+
         XCUIDevice.shared.press(.home); sleep(2); app.activate()
         XCTAssert(app.buttons["Keyboard"].waitForExistence(timeout: 20), "comes back to the same window")
-        let back = see("quick brown", within: 60); shot("14 resumed"); XCTAssert(back, "the picture comes back")
+        let back = see("considered", within: 60); shot("14 resumed"); XCTAssert(back, "the picture comes back")
         tap(app.buttons["More"]); tap(app.buttons["Disconnect"])
         XCTAssert(app.buttons["Files"].waitForExistence(timeout: 30)); tap(app.buttons["Files"])
         let file = app.buttons.containing(NSPredicate(format: "label CONTAINS 'export.txt'")).firstMatch

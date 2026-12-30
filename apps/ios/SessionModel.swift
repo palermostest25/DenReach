@@ -35,6 +35,7 @@ import SwiftUI
     private var fallback: Task<Void, Never>?, starting: Task<Void, Never>?, toastTask: Task<Void, Never>?, panTask: Task<Void, Never>?
     private var early: [RTCSignal] = []
     private var wanted: Target?
+    private var mediaNumber = 0, ended = false
     /// Where to go back to from Desktop.
     private(set) var previous: (app: String, window: WindowInfo, scale: Double)?
     private var restoreScale: Double?, beforeOverview: Double?
@@ -48,6 +49,8 @@ import SwiftUI
         directOnly = UserDefaults.standard.string(forKey: "transport") == "direct" || !link.welcome.capabilities.contains(Capability.webrtc)
         player.onFrame = { [weak self] size in self?.frameArrived(size) }
         player.onSignal = { [weak self] s in self?.link.send(T.rtc, s) }
+        player.onStuck = { [weak self] in self?.link.send(T.streamRefresh, Empty()) }
+        player.onLost = { [weak self] in self?.directOnly = true; self?.reopen() }
     }
 
     var isDesktop: Bool { geometry?.target.kind == .display }
@@ -101,17 +104,31 @@ import SwiftUI
         }
     }
 
+    /// Video stopped while the rest still works. Opens the same thing again at the same size.
+    private func reopen() { restoreScale = viewport?.scale; retry() }
+    private func mediaClosed(_ n: Int) {
+        guard n == mediaNumber, media != nil else { return }
+        media = nil
+        Task {
+            // If the Mac itself has gone, this session ends in the meantime.
+            try? await Task.sleep(for: .milliseconds(500))
+            if n == mediaNumber, media == nil, !ended { reopen() }
+        }
+    }
     func retry() { if let t = wanted { begin(t, direct: directOnly) } }
 
     private func openMedia() async throws {
         if media?.connection.channel.isActive == true { return }
         guard let h = model.host else { return }
-        let p = player, a = audio
+        mediaNumber += 1
+        let p = player, a = audio, n = mediaNumber
         media = try await HostLink.open(identity: model.unlocked(), addresses: [link.connection.remoteAddress] + h.allAddresses, port: h.port, hello: model.hello(.media), pin: { $0 == h.fingerprint },
-                                        onFrame: { f in if f.kind == .video { p.direct(f.data) } else if f.kind == .audio { a.play(f.data) } })
+                                        onFrame: { f in if f.kind == .video { p.direct(f.data) } else if f.kind == .audio { a.play(f.data) } },
+                                        onClose: { [weak self] _ in Task { @MainActor in self?.mediaClosed(n) } })
     }
 
     func end() {
+        ended = true
         starting?.cancel(); fallback?.cancel()
         player.stop(); audio.stop()
         media?.close(); media = nil
