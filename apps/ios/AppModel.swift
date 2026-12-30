@@ -42,6 +42,7 @@ import SwiftUI
     /// What was open when the app went to the background.
     private var resumeTarget: (app: String, window: WindowInfo?)?
     private var wasSuspended = true
+    private var linkNumber = 0, issued = 0
 
     var host: PairedHost? { hosts.first { $0.id.base64URL == currentID } ?? hosts.first }
     var capabilities: [String] { link?.welcome.capabilities ?? [] }
@@ -80,14 +81,15 @@ import SwiftUI
         connectTask?.cancel()
         link?.close(); link = nil
         status = .connecting
+        issued += 1; let n = issued
         connectTask = Task {
             do {
                 let id = try await unlocked()
                 let l = try await HostLink.open(identity: id, addresses: host.allAddresses, port: host.port, hello: hello(.control, takeover: takeover), pin: { $0 == host.fingerprint },
                                                 onMessage: { [weak self] m in Task { @MainActor in self?.received(m) } },
-                                                onClose: { [weak self] e in Task { @MainActor in self?.closed(e) } })
+                                                onClose: { [weak self] e in Task { @MainActor in self?.closed(e, n) } })
                 if Task.isCancelled { l.close(); return }
-                adopt(l)
+                adopt(l, n)
                 if let i = hosts.firstIndex(where: { $0.id == host.id }) { hosts[i].name = l.welcome.host; hosts[i].addresses = l.welcome.addresses }
                 await refresh()
                 if let t = resumeTarget, status == .ready {
@@ -107,8 +109,8 @@ import SwiftUI
         }
     }
 
-    private func adopt(_ l: HostLink) {
-        link = l; hostState = l.welcome.state; applyDesktop()
+    private func adopt(_ l: HostLink, _ n: Int) {
+        link = l; linkNumber = n; hostState = l.welcome.state; applyDesktop()
     }
     private func applyDesktop() {
         switch hostState?.desktop {
@@ -119,8 +121,9 @@ import SwiftUI
         if status != .ready { catalog = nil; if session != nil { session?.end(); session = nil } }
     }
 
-    private func closed(_ e: WireError?) {
-        guard link != nil else { return }
+    /// An old connection can report its end late. That mustn’t take down the one that replaced it.
+    private func closed(_ e: WireError?, _ n: Int) {
+        guard link != nil, n == linkNumber else { return }
         link = nil; catalog = nil
         if let s = session { resumeTarget = (s.app, s.window); s.end(); session = nil }
         if let e { resumeTarget = nil; status = e.code == .busy ? .busy(e.message) : .refused(e.message); return }
@@ -198,15 +201,16 @@ import SwiftUI
     }
     func pair(addresses: [String], port: Int, token: Data, pin: @escaping @Sendable (Data) -> Bool, own: Bool, waiting: @escaping @Sendable () -> Void) async throws {
         let id = try await unlocked()
+        issued += 1; let n = issued
         var h = hello(.control); h.pairing = token.base64URL
         let l = try await HostLink.open(identity: id, addresses: addresses, port: port, hello: h, pin: pin, onWaiting: waiting,
                                         onMessage: { [weak self] m in Task { @MainActor in self?.received(m) } },
-                                        onClose: { [weak self] e in Task { @MainActor in self?.closed(e) } })
+                                        onClose: { [weak self] e in Task { @MainActor in self?.closed(e, n) } })
         let p = PairedHost(name: l.welcome.host, fingerprint: l.connection.peerFingerprint, addresses: l.welcome.addresses, port: port, ownAddresses: own ? addresses : [])
         disconnect()
         hosts.removeAll { $0.id == p.id }; hosts.append(p)
         currentID = p.id.base64URL; wasSuspended = false
-        adopt(l)
+        adopt(l, n)
         pairing = nil
         await refresh()
     }

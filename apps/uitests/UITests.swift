@@ -6,7 +6,11 @@ final class UITests: XCTestCase {
     let app = XCUIApplication()
     func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
     /// A CI Mac can take many seconds to draw the next screen.
-    func tap(_ e: XCUIElement, line: UInt = #line) { XCTAssert(e.waitForExistence(timeout: 30), "\(e) should be there", line: line); e.tap() }
+    func tap(_ e: XCUIElement, line: UInt = #line) {
+        let there = e.waitForExistence(timeout: 30)
+        if !there { shot("missing"); print("MEASURE app state \(app.state.rawValue) when something was missing (4 is running)") }
+        XCTAssert(there, "\(e) should be there", line: line); e.tap()
+    }
 
     /// Waits for words to be visible on the screen itself. Quick Look draws from another process, so only the picture can prove it.
     func see(_ words: String, within s: Double) -> Bool {

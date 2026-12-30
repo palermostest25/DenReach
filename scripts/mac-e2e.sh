@@ -63,6 +63,7 @@ S
   $probe locked || status=1
   if [ "${UNLOCK:-0}" = 1 ]; then   # needs Screen Sharing on, and MAC_USER with MAC_PASSWORD allowed to use it
     echo "== unlock through macOS Screen Sharing"
+    sleep 10   # macOS can still be ending the viewer's connection from a moment ago, and then it hangs up on this one
     MAC_PASSWORD="$MAC_PASSWORD" ${seen:+env} ${seen:+SEEN=1} $probe unlock "${MAC_USER:-$(whoami)}" "$work/lockscreen.ppm" || status=1
     for p in lockscreen desktop; do sips -s format png "$work/$p.ppm" --out "$work/$p.png" >/dev/null 2>&1; rm -f "$work/$p.ppm"; done
   fi
