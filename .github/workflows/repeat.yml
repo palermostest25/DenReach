@@ -17,7 +17,7 @@ jobs:
       - run: brew install --quiet xcodegen && scripts/generate-project.sh
       - run: scripts/build.sh host Debug
       - run: scripts/ios-e2e.sh "$DEVICE" "$TRANSPORT"
-        env: { DEVICE: "${{ inputs.device }}", TRANSPORT: "${{ inputs.transport }}" }
+        env: { DEVICE: "${{ inputs.device }}", TRANSPORT: "${{ inputs.transport }}", SAMPLE: 1 }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "run ${{ matrix.n }}", path: build/ios-e2e }

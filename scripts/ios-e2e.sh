@@ -18,6 +18,15 @@ DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link"
   "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
 host=$!
 for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
+# Where the app spends its time, so a hang can be explained afterwards. SAMPLE=1 turns it on.
+if [ "${SAMPLE:-0}" = 1 ]; then
+  mkdir -p "$work/samples"
+  ( while kill -0 $host 2>/dev/null; do
+      p=$(pgrep -f 'CoreSimulator.*DenReach.app/DenReach' | head -1)
+      if [ -n "$p" ]; then t=$(date +%H%M%S); echo "$t cpu $(ps -o %cpu=,time= -p "$p")" >> "$work/samples/cpu.txt"; sample "$p" 1 20 -file "$work/samples/$t.txt" >/dev/null 2>&1; fi
+      sleep 6
+    done ) &
+fi
 TEST_RUNNER_DENREACH_DROP="$work/link.drop" TEST_RUNNER_DENREACH_LINK="$(cat "$work/link")" TEST_RUNNER_DENREACH_TRANSPORT="$transport" \
   xcodebuild test-without-building -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" \
   -derivedDataPath build/dd -resultBundlePath "$work/result.xcresult" 2>&1 | grep -E "error:|MEASURE|Test Case|TEST |failed" | sort -u
