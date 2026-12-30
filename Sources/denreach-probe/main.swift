@@ -81,6 +81,8 @@ case "fit":   // narrows the window and stays connected, for the test that kills
     let s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty()), w = c.windows.first { $0.title.hasPrefix("note.txt") }!
     let g: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct))
     let _: Empty = try await s.control.request(T.fit, FitRequest(stream: g.stream, size: Size(320, w.frame.h)))
+    try await wait("the narrower window", 5) { (s.inbox.latest(T.geometry, StreamGeometry.self)?.frame.w ?? 999) < 340 }
+    print("narrowed to \(s.inbox.latest(T.geometry, StreamGeometry.self)!.frame)")
     try await Task.sleep(nanoseconds: 30_000_000_000)
 
 case "scrolling":   // steady scrolling, then stillness: how the picture keeps up, and when it comes back sharp
@@ -127,7 +129,9 @@ case "unlock":
     check(v.width > 0, "signed in to macOS Screen Sharing over the paired connection, \(v.width)x\(v.height)")
     let seen = Inbox(); v.onUpdate = { seen.add(try! Message("u", Empty())) }
     try await wait("lock screen picture", 15) { !seen.messages.isEmpty }
+    try await wait("something other than black", 15) { v.pixels.contains { $0 > 40 } }
     try await Task.sleep(nanoseconds: 2_000_000_000)
+    check(true, "the lock screen is visible")
     if args.count > 2 {   // PPM, to look at what the phone would show
         var d = Data("P6 \(v.width) \(v.height) 255\n".utf8); let p = v.pixels
         for i in stride(from: 0, to: p.count, by: 4) { d.append(p[i + 2]); d.append(p[i + 1]); d.append(p[i]) }
@@ -136,7 +140,7 @@ case "unlock":
     if args[1] != NSUserName() {   // another account can look at the lock screen but not open it
         v.close(); before.control.close(); print("not the session's owner, so unlocking wasn't tried"); break
     }
-    v.pointer(x: v.width / 2, y: v.height / 2, down: false); v.key(ScreenSharingClient.escapeKey)
+    v.key(ScreenSharingClient.escapeKey)
     try await Task.sleep(nanoseconds: 1_000_000_000)
     v.type(pw); v.key(ScreenSharingClient.returnKey)
     try await wait("the host to report unlocked", 20) { before.inbox.latest(T.state, HostState.self)?.desktop == .ready }
@@ -233,23 +237,23 @@ case "mac-e2e":
         let r = try await read(g, .ocr); check(r.source == .ocr && r.text.contains("Line"), "OCR of the picture finds text: \(r.text.prefix(40).debugDescription)")
     }
     await test("dialog") {
-        // TextEdit itself shows this alert, and osascript reports which button it really got.
-        let script = Process(), out = Pipe()
-        script.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        script.arguments = ["-e", "tell application \"TextEdit\" to display dialog \"Delete the draft?\" buttons {\"Keep\", \"Delete\"} default button \"Keep\""]
-        script.standardOutput = out
-        try script.run(); defer { script.terminate() }
-        do { try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil } } catch { try await pause(100); print("osascript running: \(script.isRunning)"); dumpWindows("com.apple.TextEdit"); throw error }
-        try await wait("dialog", 1) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
+        let list: Catalog = try await l.request(T.catalog, Empty())
+        guard let w = list.windows.first(where: { $0.title == "Dialog fixture" }) else { throw WireError(.notFound, "the dialog fixture isn’t running") }
+        func title() async throws -> String? { let c: Catalog = try await l.request(T.catalog, Empty()); return c.windows.first { $0.id == w.id }?.title }
+        let _: StreamGeometry = try await l.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct))
+        try await pause(600)
+        check(s.inbox.latest(T.dialog, DialogChanged.self)?.dialog == nil, "no dialog before there is one")
+        let ask = Process(); ask.executableURL = URL(fileURLWithPath: "/usr/bin/pkill"); ask.arguments = ["-USR1", "-x", "DialogFixture"]; try ask.run()
+        do { try await wait("dialog", 8) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil } } catch { dumpWindows("app.denreach.dialogfixture"); throw error }
         let d = s.inbox.latest(T.dialog, DialogChanged.self)!.dialog!
-        print("dialog: \(d.title.debugDescription) \(d.message.debugDescription) \(d.buttons.map(\.title))")
+        check(d.title == "Delete the draft?" && d.message == "This can’t be undone." && d.buttons.map(\.title).sorted() == ["Delete", "Keep"], "the alert’s own words and buttons: \(d.title) / \(d.message) / \(d.buttons.map(\.title))")
         do { let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: "wrong", button: 0)); check(false, "stale press refused") } catch { check((error as? WireError)?.code == .stale, "a press for another dialog is refused") }
         guard let keep = d.buttons.first(where: { $0.title == "Keep" }) else { throw WireError(.failed, "no Keep button") }
         check(keep.isDefault, "the default button is known")
         let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: d.id, button: keep.id))
         try await wait("dialog closes") { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog == nil }
-        try await wait("osascript", 5) { !script.isRunning }
-        check(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains("button returned:Keep"), "TextEdit got exactly that button")
+        try await pause(500)
+        let now = try await title(); check(now == "Pressed Keep", "the app got exactly that button: \(now ?? "")")
         do { let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: d.id, button: keep.id)); check(false, "old dialog refused") } catch { check((error as? WireError)?.code == .stale, "pressing the closed dialog again is refused") }
     }
     await test("desktop") {

@@ -36,7 +36,7 @@ final class UITests: XCTestCase {
         sleep(1); app.buttons["Keyboard"].tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5)); sleep(1); shot("5 keyboard")
         app.typeText("typed from the phone"); sleep(1); shot("6 typed")
-        app.buttons["Hide keyboard"].tap()
+        app.buttons["hide-keys"].tap()
 
         app.buttons["Read"].tap(); sleep(3); shot("7 read")
         let text = app.textViews.firstMatch
@@ -51,7 +51,7 @@ final class UITests: XCTestCase {
         app.buttons["Apps"].tap(); sleep(2); shot("10 apps"); app.buttons["Done"].tap()
         XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); shot("11 landscape"); XCUIDevice.shared.orientation = .portrait; sleep(1)
 
-        app.buttons["Keyboard"].tap(); sleep(1); app.buttons["Compose"].tap()
+        app.buttons["Keyboard"].tap(); sleep(1); app.buttons["Compose"].firstMatch.tap()
         let box = app.textViews["composer"]; XCTAssert(box.waitForExistence(timeout: 5)); box.typeText("A considered reply"); shot("12 compose")
         app.buttons["Insert"].tap()
         XCTAssert(app.buttons["Press Return on the Mac"].waitForExistence(timeout: 10)); shot("13 inserted")

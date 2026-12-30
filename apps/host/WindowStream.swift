@@ -59,6 +59,8 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         c.colorSpaceName = CGColorSpace.sRGB
         c.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
         c.showsCursor = true; c.ignoreShadowsSingleWindow = true; c.queueDepth = 5; c.scalesToFit = true
+        // Fills the corners outside a window's rounded edge, which would otherwise be black.
+        c.backgroundColor = CGColor(gray: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" ? 0.11 : 0.95, alpha: 1)
         if request.audio == true, backend.settings.allowAudio { c.capturesAudio = true; c.excludesCurrentProcessAudio = true; c.sampleRate = 48_000; c.channelCount = 2 }
         return c
     }
@@ -108,8 +110,23 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         let g = geometry
         // A frame from before a resize would be drawn, and tapped, at the wrong size.
         guard CVPixelBufferGetWidth(p) == Int(g.pixels.w), CVPixelBufferGetHeight(p) == Int(g.pixels.h) else { return }
+        // macOS can deliver a still window sixty times a second. Sending those would cost battery and data for nothing.
+        if let last, Self.same(last, p) { return }
         last = p; repeats = 0; lastFrame = Date()
         sender.send(p, revision: g.revision)
+    }
+    private static func same(_ a: CVPixelBuffer, _ b: CVPixelBuffer) -> Bool {
+        let n = CVPixelBufferGetPlaneCount(a)
+        guard n > 0, n == CVPixelBufferGetPlaneCount(b), CVPixelBufferGetWidth(a) == CVPixelBufferGetWidth(b), CVPixelBufferGetHeight(a) == CVPixelBufferGetHeight(b) else { return false }
+        CVPixelBufferLockBaseAddress(a, .readOnly); CVPixelBufferLockBaseAddress(b, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(a, .readOnly); CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        for i in 0..<n {
+            guard let x = CVPixelBufferGetBaseAddressOfPlane(a, i), let y = CVPixelBufferGetBaseAddressOfPlane(b, i) else { return false }
+            let ra = CVPixelBufferGetBytesPerRowOfPlane(a, i), rb = CVPixelBufferGetBytesPerRowOfPlane(b, i)
+            let used = CVPixelBufferGetWidthOfPlane(a, i) * (i == 0 ? 1 : 2)   // brightness, then pairs of colour
+            for r in 0..<CVPixelBufferGetHeightOfPlane(a, i) where memcmp(x + r * ra, y + r * rb, used) != 0 { return false }
+        }
+        return true
     }
     func stream(_ s: SCStream, didStopWithError e: Error) {
         guard !lock.withLock({ stopped }) else { return }

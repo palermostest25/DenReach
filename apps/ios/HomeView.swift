@@ -26,8 +26,7 @@ struct HomeView: View {
                                     }.padding(6).frame(minHeight: 60)
                                 }.buttonStyle(.borderedProminent)
                             }
-                            pins
-                            windows
+                            if wide { HStack(alignment: .top, spacing: 32) { pins.frame(maxWidth: .infinity, alignment: .topLeading); windows.frame(maxWidth: .infinity, alignment: .topLeading) } } else { pins; windows }
                         } else {
                             AppsAndWindows(search: search, open: { model.open(app: $0) }, show: { model.open($0) })
                         }
@@ -54,6 +53,8 @@ struct HomeView: View {
         .sheet(isPresented: $reorder) { PinOrder() }
     }
     private var canUnlock: Bool { model.status == .macLocked && model.capabilities.contains(Capability.screenSharing) }
+    @Environment(\.horizontalSizeClass) private var width
+    private var wide: Bool { width == .regular }
     private var filesPossible: Bool { model.link != nil }
 
     private var header: some View {
@@ -65,11 +66,16 @@ struct HomeView: View {
         }.frame(minHeight: 44)
     }
 
+    /// Pins first. An iPad has room for the rest of the Dock too.
+    private var shownApps: [AppInfo] {
+        let all = model.catalog?.apps ?? [], pinned = model.pins.compactMap { id in all.first { $0.id == id } }
+        return wide ? pinned + all.filter { a in (a.dock || a.running) && !pinned.contains { $0.id == a.id } } : pinned
+    }
     private var pins: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Pinned").font(.headline); Spacer(); Button("Edit") { reorder = true }.frame(minHeight: 44) }
+            HStack { Text(wide ? "Apps" : "Pinned").font(.headline); Spacer(); Button("Edit") { reorder = true }.frame(minHeight: 44) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: big + 6), spacing: 8)], spacing: 12) {
-                ForEach(model.pins.compactMap { id in model.catalog?.apps.first { $0.id == id } }) { a in
+                ForEach(shownApps) { a in
                     Button { model.open(app: a.id) } label: { AppIcon(app: a, size: big) }.buttonStyle(.plain)
                 }
             }
@@ -78,7 +84,7 @@ struct HomeView: View {
     private var windows: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Recent windows").font(.headline)
-            let ws = model.catalog?.windows.prefix(6) ?? []
+            let ws = model.catalog?.windows.prefix(wide ? 20 : 6) ?? []
             if ws.isEmpty { Text("Nothing is open on the Mac.").foregroundStyle(.secondary).padding(.vertical, 12) }
             ForEach(ws) { w in WindowRow(w: w, show: { model.open($0) }); Divider() }
         }

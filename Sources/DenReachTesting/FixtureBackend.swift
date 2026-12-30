@@ -81,7 +81,7 @@ final class FixtureStream: HostStream, @unchecked Sendable {
         default: break
         }
         b.note("\(i.kind) \(p.map { "\(Int($0.x)),\(Int($0.y))" } ?? "")\(i.key.map { " \($0)" } ?? "")\((i.mods ?? []).map { "+\($0)" }.joined())")
-        if i.kind == .click, i.button == .right {
+        if i.button == .right || i.key == "f12" {   // f12 because adb can’t make a two-finger tap
             out.event(T.dialog, DialogChanged(dialog: Dialog(id: dialogID, stream: geometry.stream, title: "Save changes to “note.txt”?", message: "Your changes will be lost if you don’t save them.",
                                                             buttons: [.init(id: 0, title: "Save", isDefault: true, isCancel: false), .init(id: 1, title: "Cancel", isDefault: false, isCancel: true)])))
         }

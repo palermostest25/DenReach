@@ -10,6 +10,39 @@ struct SessionView: View {
     enum Sheet: String, Identifiable { case apps, read, compose; var id: String { rawValue } }
 
     var body: some View {
+        HStack(spacing: 0) {
+            // An iPad has room for the Mac's Dock beside the window.
+            if wide { rail }
+            main
+        }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .apps: SwitcherView(session: session)
+            case .read: ReadView(session: session)
+            case .compose: ComposeView(session: session)
+            }
+        }
+        .sheet(item: $session.dialog) { DialogView(session: session, dialog: $0) }
+        .statusBarHidden(typing)
+    }
+    @Environment(\.horizontalSizeClass) private var width
+    private var wide: Bool { width == .regular && UIDevice.current.userInterfaceIdiom == .pad }
+    private var rail: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 10) {
+                ForEach((model.catalog?.apps ?? []).filter { $0.dock || $0.running }) { a in
+                    Button { model.open(app: a.id) } label: {
+                        VStack(spacing: 3) {
+                            Group { if let i = model.icons[a.id] { Image(uiImage: i).resizable() } else { RoundedRectangle(cornerRadius: 10).fill(.quaternary).padding(4) } }.frame(width: 52, height: 52)
+                            Circle().fill(a.running ? Color.secondary : .clear).frame(width: 4, height: 4)
+                        }
+                    }
+                    .buttonStyle(.plain).hoverEffect().accessibilityLabel(a.name).accessibilityValue(a.running ? "Running" : "")
+                }
+            }.padding(.vertical, 12)
+        }.frame(width: 76).background(.bar)
+    }
+    private var main: some View {
         VStack(spacing: 0) {
             StreamCanvas(session: session, typing: $typing, mods: $mods) { sheet = .compose }
                 .overlay { if !session.live { ProgressView("Opening \(session.title)…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
@@ -26,15 +59,6 @@ struct SessionView: View {
                 }
             if !typing { strip }
         }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .apps: SwitcherView(session: session)
-            case .read: ReadView(session: session)
-            case .compose: ComposeView(session: session)
-            }
-        }
-        .sheet(item: $session.dialog) { DialogView(session: session, dialog: $0) }
-        .statusBarHidden(typing)
     }
 
     private var strip: some View {
@@ -42,6 +66,7 @@ struct SessionView: View {
             item("Apps", "square.grid.2x2") { sheet = .apps }
                 .simultaneousGesture(DragGesture(minimumDistance: 15).onEnded { if $0.translation.height < -20 { sheet = .apps } })
             item("Keyboard", "keyboard") { typing = true }
+            if wide { item("Compose", "square.and.pencil") { sheet = .compose } }
             item("Read", "text.page") { sheet = .read }.disabled(session.isDesktop)
             Menu {
                 Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { session.end(); model.leaveSession() }

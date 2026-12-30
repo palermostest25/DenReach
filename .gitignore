@@ -10,3 +10,5 @@ local.properties
 *.dmg
 apps/*.xcodeproj/
 apps/config/*-Info.plist
+dist/
+*.ipa

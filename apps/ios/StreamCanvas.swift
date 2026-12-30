@@ -216,7 +216,7 @@ final class KeyBar: UIInputView {
         _ = button("⌘V", nil, "Paste on the Mac") { [weak c] in c?.press("v", [.cmd]) }
         let scroll = UIScrollView(); scroll.showsHorizontalScrollIndicator = false
         let hide = UIButton(configuration: .plain(), primaryAction: UIAction(image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak c] _ in c?.showsKeyboard = false; c?.onTyping(false); c?.reloadInputViews() })
-        hide.accessibilityLabel = "Hide keyboard"
+        hide.accessibilityLabel = "Hide keyboard"; hide.accessibilityIdentifier = "hide-keys"
         for v in [scroll, hide] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         stack.translatesAutoresizingMaskIntoConstraints = false; scroll.addSubview(stack)
         NSLayoutConstraint.activate([

@@ -121,7 +121,7 @@ import SwiftUI
 
     private func closed(_ e: WireError?) {
         guard link != nil else { return }
-        link = nil
+        link = nil; catalog = nil
         if let s = session { resumeTarget = (s.app, s.window); s.end(); session = nil }
         if let e { resumeTarget = nil; status = e.code == .busy ? .busy(e.message) : .refused(e.message); return }
         // One automatic attempt, for a Wi-Fi to cellular change. Nothing typed is ever sent again.

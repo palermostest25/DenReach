@@ -66,7 +66,7 @@ struct AwayTestView: View {
             Section("Before you leave") {
                 Label("Turn off Wi-Fi in Settings, not Control Centre", systemImage: cellular ? "checkmark.circle.fill" : "1.circle")
                 Label("Turn on your VPN: WireGuard, UniFi Teleport or Tailscale", systemImage: vpn ? "checkmark.circle.fill" : "2.circle")
-                Text("Leave the Mac plugged in, lid open, signed in and unlocked. DenReach can’t wake a sleeping Mac or get past the lock screen.").font(.callout).foregroundStyle(.secondary)
+                Text("Leave the Mac plugged in, lid open and signed in. DenReach can’t wake a sleeping Mac. If it’s locked you need “Unlock through Screen Sharing” turned on there first.").font(.callout).foregroundStyle(.secondary)
             }
             Section {
                 Button(running ? "Testing…" : cellular ? "Test now" : "Test anyway") { Task { await run() } }.disabled(running)
@@ -90,7 +90,7 @@ struct AwayTestView: View {
             let l = try await HostLink.open(identity: model.unlocked(), addresses: h.allAddresses, port: h.port, hello: model.hello(.control), pin: { $0 == h.fingerprint })
             defer { l.close() }
             steps.append(("Reached \(h.name)", true, "\(l.connection.remoteAddress) in \(ms(began))"))
-            guard l.welcome.state.desktop == .ready || l.welcome.state.desktop == .displayAsleep else { steps.append(("See the screen", false, "The Mac is locked. Unlock it before you leave, or set up Screen Sharing.")); return finish() }
+            guard l.welcome.state.desktop == .ready || l.welcome.state.desktop == .displayAsleep else { steps.append(("See the screen", false, "The Mac is locked, so there was no picture to test. Unlock it and test again.")); return finish() }
             let c: Catalog = try await l.request(T.catalog, Empty())
             guard let d = c.displays.first else { steps.append(("See the screen", false, "The Mac has no display awake.")); return finish() }
             for t in [StreamRequest.Transport.webrtc, .direct] {

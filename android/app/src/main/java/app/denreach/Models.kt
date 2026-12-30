@@ -107,7 +107,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     private fun closed(l: Link, e: WireError?) {
         if (link !== l) return
-        link = null
+        link = null; catalog = null
         session?.let { resume = it.app to it.window; it.end() }; session = null
         if (e != null) { resume = null; why = e.message; status = if (e.code == "busy") Status.Busy else Status.Refused; return }
         connect()   // once, for a change of network. Nothing typed is ever sent again.

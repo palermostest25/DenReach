@@ -33,8 +33,9 @@ class CanvasView(context: Context, private val session: SessionModel) : FrameLay
             override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { session.player.detach(); return true }
             override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
         }
-        requestFocus()
     }
+    /** So a hardware keyboard works before the first touch. */
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); post { requestFocus() } }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); post { session.resized(w / density, h / density) } }
 
     fun place(v: Viewport?) {

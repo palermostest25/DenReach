@@ -32,7 +32,7 @@ class ScreenSharingTest {
             user = text(0); password = text(64)
             say { writeInt(if (accept) 0 else 1) }; if (!accept) return
             input.read(); say { writeShort(2); writeShort(2); write(ByteArray(16)); writeInt(3); write("Mac".encodeToByteArray()) }
-            ByteArray(20 + 16 + 10).also(input::readFully)
+            ByteArray(20 + 16 + 10 + 6).also(input::readFully)
             val z = Deflater()
             fun rect(y: Int, b: ByteArray) = say {
                 val o = ByteArray(200); z.setInput(b); val n = z.deflate(o, 0, 200, Deflater.SYNC_FLUSH)

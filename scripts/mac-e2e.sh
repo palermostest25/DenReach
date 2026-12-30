@@ -11,7 +11,10 @@ defaults write com.apple.TextEdit RichText -int 0
 defaults write com.apple.TextEdit NSQuitAlwaysKeepsWindows -bool false
 defaults write app.denreach.host allowFit -bool true
 defaults write app.denreach.host allowUnlock -bool true
-open -a TextEdit "$work/note.txt"; sleep 5
+fixture="$work/DialogFixture.app/Contents"; mkdir -p "$fixture/MacOS"
+swiftc scripts/DialogFixture.swift -o "$fixture/MacOS/DialogFixture" || exit 1
+printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.denreach.dialogfixture</string><key>CFBundleExecutable</key><string>DialogFixture</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$fixture/Info.plist"
+open "$work/DialogFixture.app"; sleep 2; open -a TextEdit "$work/note.txt"; sleep 5
 launch() {
   DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
     "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" >> "$work/host.log" 2>&1 &
@@ -27,10 +30,10 @@ $probe mac-e2e || status=1
 $probe watch 3 "$work/key.h264"
 $probe warm 20 || status=1
 echo "== host killed while a window is narrowed"
-before="$($probe bounds)"; $probe fit & fit=$!
-sleep 4; narrow="$($probe bounds 2>&1 | tail -1)"; kill -9 $host; wait $fit 2>/dev/null; sleep 1; launch; sleep 4
+before="$($probe bounds)"; $probe fit > "$work/fit.txt" 2>&1 & fit=$!
+sleep 5; narrow="$(cat "$work/fit.txt")"; kill -9 $host; wait $fit 2>/dev/null; sleep 1; launch; sleep 4
 after="$($probe bounds)"; echo "before $before, during $narrow, after relaunch $after"
-if [ -n "$after" ] && [ "$before" = "$after" ]; then echo "PASS still paired, and the window is back"; else echo "FAIL relaunch"; status=1; fi
+if grep -q narrowed <<<"$narrow" && [ -n "$after" ] && [ "$before" = "$after" ]; then echo "PASS still paired, and the window is back"; else echo "FAIL relaunch"; status=1; fi
 if [ "${CONSTRAIN:-0}" = 1 ]; then   # changes this Mac's packet filter, so CI only
   echo "== 5 Mbps, 80 ms round trip, 1% loss"
   sudo dnctl pipe 1 config bw 5Mbit/s delay 40 plr 0.01; sudo dnctl pipe 2 config bw 5Mbit/s delay 40 plr 0.01
@@ -61,5 +64,5 @@ S
 fi
 ps -o %cpu=,rss= -p $host | awk '{print "host idle: cpu " $1 "%, memory " $2/1024 " MB"}'
 kill -0 $host 2>/dev/null || { echo "The host crashed"; status=1; }
-kill $host; tail -20 "$work/host.log"
+pkill -x DialogFixture; kill $host; tail -20 "$work/host.log"
 exit $status

@@ -30,6 +30,13 @@ struct PairSheet: View {
     @State private var working: String?
     @State private var problem: String?
 
+    /// Decided before the first draw, so a link or a typed code never asks for the camera.
+    init(start: AppModel.PairingStart) {
+        self.start = start
+        if case .code = start { _typing = State(initialValue: true) }
+        if case .link(let l) = start { _scanned = State(initialValue: l) }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -47,7 +54,6 @@ struct PairSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("Not paired", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
         }
-        .onAppear { switch start { case .scan: break; case .code: typing = true; case .link(let l): scanned = l } }
     }
 
     /// Opening a link from elsewhere must not pair by itself.

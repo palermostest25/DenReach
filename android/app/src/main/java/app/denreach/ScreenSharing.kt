@@ -62,6 +62,7 @@ class ScreenSharing(private val send: (ByteArray) -> Unit) {
         out { write(byteArrayOf(0, 0, 0, 0, 32, 24, 0, 1)); repeat(3) { writeShort(255) }; write(byteArrayOf(16, 8, 0, 0, 0, 0)) }   // BGRX
         out { write(byteArrayOf(2, 0)); writeShort(3); writeInt(6); writeInt(0); writeInt(-223) }                                    // zlib, raw, desktop size
         ask(false)
+        out { writeByte(5); writeByte(0); writeShort(width / 2); writeShort(height / 2) }   // wakes the display
     }
     private fun size(w: Int, h: Int) { width = w; height = h; pixels = IntArray(w * h) }
     private fun ask(incremental: Boolean) = out { writeByte(3); writeByte(if (incremental) 1 else 0); writeInt(0); writeShort(width); writeShort(height) }

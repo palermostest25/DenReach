@@ -74,7 +74,6 @@ struct UnlockView: View {
             do {
                 try await c.connect(identity: model.unlocked(), addresses: h.allAddresses, port: h.port, hello: model.hello(.screenSharing), pin: { $0 == h.fingerprint }, user: user, password: password)
                 client = c
-                c.pointer(x: c.width / 2, y: c.height / 2, down: false)   // wakes the display
             } catch { problem = (error as? WireError)?.message ?? error.localizedDescription }
             password = ""; busy = false
         }

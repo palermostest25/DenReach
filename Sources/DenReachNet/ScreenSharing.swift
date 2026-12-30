@@ -74,6 +74,7 @@ public final class ScreenSharingClient: @unchecked Sendable {
         send([0, 0, 0, 0, 32, 24, 0, 1] + Self.be16(255) + Self.be16(255) + Self.be16(255) + [16, 8, 0, 0, 0, 0])   // BGRX
         send([2, 0] + Self.be16(3) + Self.be32(6) + Self.be32(0) + Self.be32(-223 & 0xffff_ffff))               // zlib, raw, desktop size
         ask(incremental: false)
+        pointer(x: width / 2, y: height / 2, down: false)   // wakes the display
     }
     private func ask(incremental: Bool) { send([3, incremental ? 1 : 0, 0, 0, 0, 0] + Self.be16(width) + Self.be16(height)) }
 
