@@ -238,7 +238,11 @@ import SwiftUI
     func type(_ s: String) {
         guard live, let g = geometry else { return }
         followTyping()
-        Task { do { let _: Empty = try await link.request(T.insert, InsertText(stream: g.stream, revision: g.revision, text: s)) } catch { say((error as? WireError)?.message ?? "Not sent") } }
+        // Not from a task: letters sent from separate tasks can overtake each other.
+        link.post(T.insert, InsertText(stream: g.stream, revision: g.revision, text: s)) { [weak self] r in
+            guard case .failure(let e) = r else { return }
+            Task { @MainActor in self?.say((e as? WireError)?.message ?? "Not sent") }
+        }
     }
     func insert(_ s: String) async throws {
         guard live, let g = geometry else { throw WireError(.stale, "The window isn’t showing yet.") }

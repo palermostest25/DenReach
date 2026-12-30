@@ -64,7 +64,10 @@ S
     for p in lockscreen desktop; do sips -s format png "$work/$p.ppm" --out "$work/$p.png" >/dev/null 2>&1; rm -f "$work/$p.ppm"; done
   fi
 fi
-ps -o %cpu=,rss= -p $host | awk '{print "host idle: cpu " $1 "%, memory " $2/1024 " MB"}'
+# CPU time really spent over 20 quiet seconds. ps's %cpu is an average that still remembers the work before.
+spent() { ps -o time= -p $host | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; print t }'; }
+sleep 5; a=$(spent); sleep 20; b=$(spent)
+echo "host idle: cpu $(echo "$a $b" | awk '{print ($2 - $1) / 20 * 100}')%, memory $(ps -o rss= -p $host | awk '{print $1/1024}') MB"
 kill -0 $host 2>/dev/null || { echo "The host crashed"; status=1; sleep 8; r="$(ls -t ~/Library/Logs/DiagnosticReports/DenReach*.ips 2>/dev/null | head -1)"; [ -n "$r" ] && python3 scripts/crash.py "$r"; }
 pkill -x DialogFixture; kill $host; tail -20 "$work/host.log"
 exit $status

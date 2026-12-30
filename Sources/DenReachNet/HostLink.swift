@@ -24,7 +24,7 @@ public final class HostLink: @unchecked Sendable {
     public let welcome: Welcome
     private let lock = NSLock()
     private var nextID = 1
-    private var waiting: [Int: CheckedContinuation<Message, Error>] = [:]
+    private var waiting: [Int: @Sendable (Result<Message, Error>) -> Void] = [:]
     private var closed = false
     private var pinger: Task<Void, Never>?
     private var pingSent: Date?
@@ -94,8 +94,8 @@ public final class HostLink: @unchecked Sendable {
         if m.type == T.bye { box.reason = try? m.decode(WireError.self) }
         if let re = m.re {
             let k = lock.withLock { waiting.removeValue(forKey: re) }
-            if m.type == T.error { k?.resume(throwing: (try? m.decode(WireError.self)) ?? WireError(.failed, "Failed")) }
-            else { k?.resume(returning: m) }
+            if m.type == T.error { k?(.failure((try? m.decode(WireError.self)) ?? WireError(.failed, "Failed"))) }
+            else { k?(.success(m)) }
             return
         }
         if let h = lock.withLock({ handler }) { h(m) } else { onMessage(m) }
@@ -118,24 +118,28 @@ public final class HostLink: @unchecked Sendable {
         let all = waiting.values; waiting = [:]
         lock.unlock()
         pinger?.cancel()
-        all.forEach { $0.resume(throwing: WireError(.failed, "The connection was lost")) }
+        all.forEach { $0(.failure(WireError(.failed, "The connection was lost"))) }
     }
 
-    public func request<B: Encodable, R: Decodable>(_ type: String, _ body: B, timeout: TimeInterval = 15, as: R.Type = R.self) async throws -> R {
+    /// Sends before it returns, so calls made one after another reach the Mac in that order. Typing depends on this.
+    /// `done` is called once, on any thread.
+    public func post<B: Encodable>(_ type: String, _ body: B, timeout: TimeInterval = 15, done: @escaping @Sendable (Result<Message, Error>) -> Void) {
         let id: Int = lock.withLock { nextID += 1; return nextID }
-        let msg = try Message(type, id: id, body)
+        let msg: Message
+        do { msg = try Message(type, id: id, body) } catch { return done(.failure(error)) }
         let timer = Task { [weak self] in
             try await Task.sleep(nanoseconds: UInt64(timeout * 1e9))
-            self?.lock.withLock { self?.waiting.removeValue(forKey: id) }?.resume(throwing: WireError(.failed, "The Mac didn’t answer"))
+            self?.lock.withLock { self?.waiting.removeValue(forKey: id) }?(.failure(WireError(.failed, "The Mac didn’t answer")))
         }
-        defer { timer.cancel() }
-        let m: Message = try await withCheckedThrowingContinuation { k in
-            lock.lock()
-            if closed { lock.unlock(); return k.resume(throwing: WireError(.failed, "The connection was lost")) }
-            waiting[id] = k
-            lock.unlock()
-            connection.send(msg)
+        let open: Bool = lock.withLock {
+            if !closed { waiting[id] = { timer.cancel(); done($0) } }
+            return !closed
         }
+        guard open else { timer.cancel(); return done(.failure(WireError(.failed, "The connection was lost"))) }
+        connection.send(msg)
+    }
+    public func request<B: Encodable, R: Decodable>(_ type: String, _ body: B, timeout: TimeInterval = 15, as: R.Type = R.self) async throws -> R {
+        let m: Message = try await withCheckedThrowingContinuation { k in post(type, body, timeout: timeout) { k.resume(with: $0) } }
         return try m.decode(R.self)
     }
     public func send<B: Encodable>(_ type: String, _ body: B) { connection.send(type, body) }

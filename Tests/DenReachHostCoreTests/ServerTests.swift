@@ -51,6 +51,21 @@ final class ServerTests: XCTestCase {
         try await l.request(T.streamStart, StreamRequest(target: Target(.window, 7), transport: .webrtc))
     }
 
+    /// Every letter is its own message, and Return is a different kind of message. They must arrive as typed.
+    func testTypingArrivesInOrder() async throws {
+        let l = try await open(paired()), g = try await start(l)
+        var want: [String] = []
+        for n in 0..<300 {
+            if n % 10 == 9 { l.send(T.input, Input(seq: n, stream: g.stream, revision: g.revision, kind: .key, key: "return")); want.append("return") }
+            else { l.post(T.insert, InsertText(stream: g.stream, revision: g.revision, text: "\(n)")) { _ in }; want.append("\"\(n)\"") }
+        }
+        let b = backend!
+        await eventually("all arrived") { b.log.filter { $0.contains("insert") || $0.contains("return") }.count == want.count }
+        let got = b.log.filter { $0.contains("insert") || $0.contains("return") }
+        for (a, w) in zip(got, want) { XCTAssertTrue(a.contains(w), "\(a) should be \(w)") }
+        l.close()
+    }
+
     // MARK: Pairing and identity
 
     func testPairThenReconnectWithoutCode() async throws {
