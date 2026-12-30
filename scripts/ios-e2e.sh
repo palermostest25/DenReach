@@ -15,7 +15,7 @@ DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link"
   "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
 host=$!
 # A simulator that has just booted keeps the whole Mac busy for minutes, and then nothing here is meaningful.
-for _ in $(seq 36); do sysctl -n vm.loadavg | awk '{exit !($2 < 6)}' && break; sleep 5; done; echo "load: $(sysctl -n vm.loadavg)"
+for _ in $(seq 120); do sysctl -n vm.loadavg | awk '{exit !($2 < 15)}' && break; sleep 5; done; echo "load: $(sysctl -n vm.loadavg)"
 for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
 TEST_RUNNER_DENREACH_LINK="$(cat "$work/link")" TEST_RUNNER_DENREACH_TRANSPORT="$transport" \
   xcodebuild test-without-building -project apps/DenReach.xcodeproj -scheme DenReach -destination "platform=iOS Simulator,name=$device" \
