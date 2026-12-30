@@ -15,6 +15,8 @@ import SwiftUI
     @Published private(set) var focus: Focus?
     @Published var dialog: Dialog?
     @Published private(set) var live = false
+    /// Why there is no picture. The window offers to try again.
+    @Published private(set) var problem: String?
     @Published private(set) var following = true
     @Published private(set) var toast: String?
     @Published private(set) var panning = false
@@ -32,6 +34,7 @@ import SwiftUI
     private var began = Date()
     private var fallback: Task<Void, Never>?, starting: Task<Void, Never>?, toastTask: Task<Void, Never>?, panTask: Task<Void, Never>?
     private var early: [RTCSignal] = []
+    private var wanted: Target?
     /// Where to go back to from Desktop.
     private(set) var previous: (app: String, window: WindowInfo, scale: Double)?
     private var restoreScale: Double?, beforeOverview: Double?
@@ -66,7 +69,7 @@ import SwiftUI
 
     private func begin(_ t: Target, direct: Bool) {
         starting?.cancel(); fallback?.cancel(); player.stop(); audio.stop()
-        live = false; geometry = nil; viewport = nil; following = true; early = []; began = Date(); beforeOverview = nil
+        live = false; problem = nil; wanted = t; geometry = nil; viewport = nil; following = true; early = []; began = Date(); beforeOverview = nil
         transport = direct ? .direct : .webrtc
         starting = Task {
             do {
@@ -78,16 +81,27 @@ import SwiftUI
                 player.start(transport, stream: g.stream)
                 apply(g)
                 early.filter { $0.stream == g.stream }.forEach(player.signal); early = []
-                if !direct {
+                if direct {
+                    fallback = Task {
+                        try? await Task.sleep(for: .seconds(15))
+                        if !Task.isCancelled, !live { problem = "No picture arrived from the Mac." }
+                    }
+                } else {
                     fallback = Task {
                         try? await Task.sleep(for: .seconds(4))
                         // A tunnel that carries this connection carries the direct stream too.
                         if !Task.isCancelled, !live { directOnly = true; begin(t, direct: true) }
                     }
                 }
-            } catch { if !Task.isCancelled { model.report(error); if (error as? WireError)?.code == .notFound { model.leaveSession() } } }
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                if (error as? WireError)?.code == .notFound { model.report(error); model.leaveSession() }
+                else { problem = (error as? WireError)?.message ?? error.localizedDescription }
+            }
         }
     }
+
+    func retry() { if let t = wanted { begin(t, direct: directOnly) } }
 
     private func openMedia() async throws {
         if media?.connection.channel.isActive == true { return }

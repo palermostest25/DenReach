@@ -253,7 +253,13 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     AndroidView({ c -> CanvasView(c, s).also { canvas = it } }, Modifier.fillMaxSize().semantics { contentDescription = "${s.title} on your Mac. Use Read to hear its text." }) { v -> v.mods = mods; v.onMods = { mods = it }; v.place(s.viewport) }
                     s.mark?.let { m -> Icon(Icons.Outlined.MyLocation, null, Modifier.offset((m.x - 18).dp, (m.y - 18).dp).size(36.dp), MaterialTheme.colorScheme.primary) }
-                    if (!s.live) Surface(Modifier.align(Alignment.Center), RoundedCornerShape(16.dp), tonalElevation = 4.dp) { Row(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(24.dp)); Text("Opening ${s.title}…") } }
+                    val problem = s.problem
+                    if (problem != null && !s.live) Surface(Modifier.align(Alignment.Center).padding(16.dp).widthIn(max = 360.dp), RoundedCornerShape(16.dp), tonalElevation = 4.dp) {
+                        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                            Text("Couldn’t show ${s.title}", style = MaterialTheme.typography.titleMedium); Text(problem, style = MaterialTheme.typography.bodyMedium)
+                            Button({ s.retry() }, Modifier.heightIn(min = 48.dp)) { Text("Try again") }
+                        }
+                    } else if (!s.live) Surface(Modifier.align(Alignment.Center), RoundedCornerShape(16.dp), tonalElevation = 4.dp) { Row(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(24.dp)); Text("Opening ${s.title}…") } }
                     s.previous?.let { p -> ElevatedButton({ s.backToWindow() }, Modifier.align(Alignment.TopStart).padding(8.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text("Back to ${model.name(p.first)}") } }
                     if (s.panning && s.canPan) MiniMap(s, Modifier.align(Alignment.TopEnd).padding(10.dp))
                     if (!s.following && s.focus?.rect != null && !s.trackpad) SmallFloatingActionButton({ s.returnToFocus() }, Modifier.align(Alignment.BottomEnd).padding(10.dp).sizeIn(48.dp, 48.dp)) { Icon(Icons.Outlined.TextFields, "Return to the text cursor") }

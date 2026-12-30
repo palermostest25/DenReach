@@ -213,6 +213,9 @@ class SessionModel(val model: AppModel, private val link: Link) {
     var focus by mutableStateOf<Focus?>(null); private set
     var dialog by mutableStateOf<Dialog?>(null)
     var live by mutableStateOf(false); private set
+    /** Why there is no picture. The window offers to try again. */
+    var problem by mutableStateOf<String?>(null); private set
+    private var wanted: Target? = null
     var following by mutableStateOf(true); private set
     var toast by mutableStateOf<String?>(null); private set
     var panning by mutableStateOf(false); private set
@@ -248,7 +251,7 @@ class SessionModel(val model: AppModel, private val link: Link) {
 
     private fun begin(t: Target, direct: Boolean) {
         starting?.cancel(); fallback?.cancel(); player.stop(); audio.stop()
-        live = false; geometry = null; viewport = null; following = true; early.clear(); overview = null; began = System.currentTimeMillis()
+        live = false; problem = null; wanted = t; geometry = null; viewport = null; following = true; early.clear(); overview = null; began = System.currentTimeMillis()
         transport = if (direct) "direct" else "webrtc"
         starting = scope.launch {
             try {
@@ -257,10 +260,16 @@ class SessionModel(val model: AppModel, private val link: Link) {
                 val g = link.request<StreamRequest, StreamGeometry>("stream.start", StreamRequest(t, transport, kbps = if (cap > 0) cap else 20_000, audio = if (sound) true else null), 20_000)
                 player.start(transport, g); apply(g)
                 early.filter { it.stream == g.stream }.forEach(player::signal); early.clear()
-                if (!direct) fallback = scope.launch { delay(4000); if (!live) { directOnly = true; begin(t, true) } }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { model.report(e); if ((e as? WireError)?.code == "notFound") model.leaveSession() }
+                fallback = scope.launch {
+                    if (direct) { delay(15_000); if (!live) problem = "No picture arrived from the Mac." }
+                    else { delay(4000); if (!live) { directOnly = true; begin(t, true) } }
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                if ((e as? WireError)?.code == "notFound") { model.report(e); model.leaveSession() } else problem = e.message ?: "Something went wrong."
+            }
         }
     }
+    fun retry() { wanted?.let { begin(it, directOnly) } }
     private suspend fun openMedia() {
         if (media?.open == true) return
         val h = model.host ?: return

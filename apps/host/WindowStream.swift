@@ -76,7 +76,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         if request.audio == true, backend.settings.allowAudio { try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
         capture = s
-        try await s.startCapture()
+        try await start(s)
         trace("open: capturing")
         // A still window produces no frames. Repeating the last one lets the encoder sharpen text after motion,
         // and gives a late joiner something to decode.
@@ -94,6 +94,20 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         w.resume(); watcher = w
         (sender as? RTCSender)?.onReady = { [weak self] in self?.refresh() }
         if let r = sender as? RTCSender { queue.asyncAfter(deadline: .now() + 0.01) { r.offer() } }
+    }
+
+    /// macOS can take very long to answer when it is overloaded. Give up before the phone does, and stop a capture that starts too late.
+    private func start(_ s: SCStream) async throws {
+        do {
+            try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
+                let once = Once(k)
+                s.startCapture { e in
+                    let used = once.finish(e.map { .failure($0) } ?? .success(()))
+                    if !used, e == nil { s.stopCapture { _ in } }
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 10) { once.finish(.failure(WireError(.failed, "macOS took too long to start showing this. Try again."))) }
+            }
+        } catch { capture = nil; throw error }
     }
 
     func stop() async {

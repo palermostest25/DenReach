@@ -24,9 +24,11 @@ final class UITests: XCTestCase {
         let began = Date(); window.tap()
         XCTAssert(app.buttons["Keyboard"].waitForExistence(timeout: 10))
         let opening = app.staticTexts["Opening note.txt…"]
-        let gone = opening.waitForNonExistence(timeout: 40)
+        var gone = opening.waitForNonExistence(timeout: 40)
+        // What a person would do. Printed, so it can't pass unnoticed.
+        if app.buttons["Try again"].exists { print("MEASURE first open failed, trying again"); shot("3a problem"); app.buttons["Try again"].tap(); sleep(1); gone = opening.waitForNonExistence(timeout: 40) && !app.buttons["Try again"].exists }
         for t in ["webrtc", "direct"] { let e = app.descendants(matching: .any)["stream-" + t]; if e.exists { print("MEASURE stream uses \(t): \(e.value ?? "")") } }
-        shot("3b opening"); XCTAssert(gone); print("MEASURE simulator window tap to picture \(Date().timeIntervalSince(began)) s")
+        shot("3b opening"); XCTAssert(gone && !app.buttons["Try again"].exists); print("MEASURE simulator window tap to picture \(Date().timeIntervalSince(began)) s")
         sleep(2); shot("4 window")
 
         // Tap low in the window, then type with the keyboard open.

@@ -223,11 +223,17 @@ enum Shareable {
             DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) { once.finish(.failure(WireError(.failed, "macOS isn’t ready to show its windows. Try again."))) }
         }
     }
-    private final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var k: CheckedContinuation<SCShareableContent, Error>?
-        init(_ k: CheckedContinuation<SCShareableContent, Error>) { self.k = k }
-        var waiting: Bool { lock.withLock { k != nil } }
-        func finish(_ r: Result<SCShareableContent, Error>) { lock.withLock { let c = k; k = nil; return c }?.resume(with: r) }
+}
+
+/// Resumes a continuation with whichever answer comes first.
+final class Once<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var k: CheckedContinuation<T, Error>?
+    init(_ k: CheckedContinuation<T, Error>) { self.k = k }
+    var waiting: Bool { lock.withLock { k != nil } }
+    /// False when there already was an answer.
+    @discardableResult func finish(_ r: Result<T, Error>) -> Bool {
+        let c = lock.withLock { let c = k; k = nil; return c }
+        c?.resume(with: r); return c != nil
     }
 }

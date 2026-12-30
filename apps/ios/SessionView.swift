@@ -45,7 +45,15 @@ struct SessionView: View {
     private var main: some View {
         VStack(spacing: 0) {
             StreamCanvas(session: session, typing: $typing, mods: $mods) { sheet = .compose }
-                .overlay { if !session.live { ProgressView("Opening \(session.title)…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+                .overlay {
+                    if let p = session.problem, !session.live {
+                        VStack(spacing: 12) {
+                            Text("Couldn’t show \(session.title)").font(.headline)
+                            Text(p).font(.callout).foregroundStyle(.secondary)
+                            Button("Try again") { session.retry() }.buttonStyle(.borderedProminent).controlSize(.large)
+                        }.multilineTextAlignment(.center).padding(20).frame(maxWidth: 320).background(.regularMaterial, in: .rect(cornerRadius: 16)).padding()
+                    } else if !session.live { ProgressView("Opening \(session.title)…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) }
+                }
                 .overlay { if let m = session.mark { Image(systemName: "scope").font(.system(size: 34)).foregroundStyle(.tint).background(.background.opacity(0.35), in: .circle).position(m).allowsHitTesting(false).accessibilityHidden(true) } }
                 .overlay(alignment: .top) { if let t = session.toast { Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10).background(.regularMaterial, in: .capsule).padding(8) } }
                 .overlay(alignment: .topTrailing) { if session.panning, session.canPan { MiniMap(session: session).padding(10) } }
