@@ -24,12 +24,15 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
     private var isDisplay: Bool { request.target.kind == .display }
 
     static func start(_ backend: MacBackend, _ r: StreamRequest, id: Int, output: StreamOutput) async throws -> WindowStream {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        trace("open: start")
+        let content = try await Shareable.content(excludingDesktop: false)
+        trace("open: windows listed")
         let filter: SCContentFilter, frame: Rect, pid: pid_t
         switch r.target.kind {
         case .window:
             guard let info = CGWindow.one(r.target.id) else { throw WireError(.notFound, "That window has closed.") }
             try await backend.raise(info)
+            trace("open: raised")
             guard let w = content.windows.first(where: { $0.windowID == r.target.id }), let now = CGWindow.one(r.target.id) else { throw WireError(.notFound, "That window has closed.") }
             filter = SCContentFilter(desktopIndependentWindow: w); frame = now.frame; pid = now.pid
         case .display:
@@ -74,6 +77,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         if request.audio == true, backend.settings.allowAudio { try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
         capture = s
         try await s.startCapture()
+        trace("open: capturing")
         // A still window produces no frames. Repeating the last one lets the encoder sharpen text after motion,
         // and gives a late joiner something to decode.
         let t = DispatchSource.makeTimerSource(queue: queue)

@@ -48,7 +48,8 @@ final class UITests: XCTestCase {
 
         app.buttons["More"].tap(); sleep(1); shot("8 menu")
         app.buttons["Overview"].tap(); sleep(1); shot("9 overview")
-        app.buttons["Apps"].tap(); sleep(2); shot("10 apps"); app.buttons["Done"].tap()
+        // The iPad's Dock rail has macOS's own app called Apps as well.
+        app.buttons["bar-Apps"].firstMatch.tap(); sleep(2); shot("10 apps"); app.buttons["Done"].tap()
         XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); shot("11 landscape"); XCUIDevice.shared.orientation = .portrait; sleep(1)
 
         app.buttons["Keyboard"].tap()

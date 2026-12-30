@@ -45,10 +45,13 @@ fi
 if [ "${LOCK:-0}" = 1 ]; then
   if [ "${UNLOCK:-0}" = 1 ]; then echo "== Screen Sharing viewer, not locked"; $probe viewer "${MAC_USER:-$(whoami)}" "$work/desktop.ppm" && seen=1; fi
   # Soon enough that macOS hasn't locked yet: by default it does a few seconds after the display sleeps.
-  echo "== display asleep"; pmset displaysleepnow; sleep 2
+  echo "== display asleep"
+  for n in 1 2 3 4 5; do
+  pmset displaysleepnow; sleep 2
   # Some Macs lock as the display sleeps. Then this can't be tested, and the lock checks below apply instead.
   asleep="$($probe warm 1)"; code=$?; echo "$asleep"
-  if grep -q 'Mac is locked' <<<"$asleep"; then echo "UNTESTED opening with the display asleep: this Mac locked at once"; elif [ $code != 0 ]; then status=1; fi
+  if grep -q 'Mac is locked' <<<"$asleep"; then echo "UNTESTED opening with the display asleep: this Mac locked at once"; break; elif [ $code != 0 ]; then status=1; fi
+  sleep 3; done; grep trace "$work/host.log" | tail -60
   echo "== locked"
   cat > "$work/lock.swift" <<'S'
 import Foundation

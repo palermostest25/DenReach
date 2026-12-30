@@ -59,10 +59,13 @@ final class MacBackend: HostBackend, @unchecked Sendable {
         IOPMAssertionDeclareUserActivity("DenReach session" as CFString, kIOPMUserActiveLocal, &id)
         for _ in 0..<30 where Self.desktop() == .displayAsleep { try? await Task.sleep(for: .milliseconds(100)) }
         // Capture isn't ready the instant the display reports it is awake.
+        trace("wake: display reports \(Self.desktop())")
         for _ in 0..<20 {
-            if let c = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false), !c.displays.isEmpty { break }
+            if let c = try? await Shareable.content(excludingDesktop: true, limit: 3), !c.displays.isEmpty { break }
+            if Self.desktop() == .locked { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        trace("wake: capture is ready")
     }
 
     func stayAwake(minutes: Int) async throws {
@@ -192,4 +195,39 @@ final class MacBackend: HostBackend, @unchecked Sendable {
     func startStream(_ r: StreamRequest, id: Int, output: StreamOutput) async throws -> HostStream { try await WindowStream.start(self, r, id: id, output: output) }
     func clipboard() async throws -> ClipboardContent { try Pasteboard.content() }
     func setClipboard(_ c: ClipboardContent) async throws { Pasteboard.set(c) }
+}
+
+/// Step timings for tests. Never window names or anything on screen.
+func trace(_ s: @autoclosure () -> String) {
+    #if DEBUG
+    print(String(format: "trace %.3f ", Date().timeIntervalSince1970) + s()); fflush(stdout)
+    #endif
+}
+
+/// What macOS will let us capture.
+enum Shareable {
+    /// macOS can leave this question unanswered for many seconds while a display powers up.
+    /// So ask again every second, and take whichever answer comes first.
+    static func content(excludingDesktop: Bool, limit: Int = 8) async throws -> SCShareableContent {
+        try await withCheckedThrowingContinuation { k in
+            let once = Once(k)
+            for n in 0..<limit {
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + .seconds(n)) {
+                    guard once.waiting else { return }
+                    if n > 0 { trace("shareable content: asking again") }
+                    SCShareableContent.getExcludingDesktopWindows(excludingDesktop, onScreenWindowsOnly: false) { c, e in
+                        if let c { once.finish(.success(c)) } else { once.finish(.failure(e ?? WireError(.failed, "macOS didn’t list its windows."))) }
+                    }
+                }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) { once.finish(.failure(WireError(.failed, "macOS isn’t ready to show its windows. Try again."))) }
+        }
+    }
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var k: CheckedContinuation<SCShareableContent, Error>?
+        init(_ k: CheckedContinuation<SCShareableContent, Error>) { self.k = k }
+        var waiting: Bool { lock.withLock { k != nil } }
+        func finish(_ r: Result<SCShareableContent, Error>) { lock.withLock { let c = k; k = nil; return c }?.resume(with: r) }
+    }
 }

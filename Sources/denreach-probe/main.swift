@@ -62,11 +62,12 @@ case "warm":
     var times: [Double] = [], failed = 0
     for _ in 0..<(args.count > 1 ? Int(args[1])! : 20) {
         do {
-            let t = Date(), s = try await open(), c: Catalog = try await s.control.request(T.catalog, Empty())
+            let t = Date(), s = try await open(), connected = Date(), c: Catalog = try await s.control.request(T.catalog, Empty()), listed = Date()
             guard let w = c.windows.first else { throw WireError(.notFound, "no window") }
-            let _: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct))
+            let _: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.window, w.id), transport: .direct)); let started = Date()
             try await wait("first frame", 10) { !s.inbox.video.isEmpty }
             times.append(s.inbox.video[0].2.timeIntervalSince(t) * 1000); s.control.close()
+            if times.last! > 1500 { print(String(format: "  slow open: connect %.2f s, catalog %.2f, start %.2f, picture %.2f", connected.timeIntervalSince(t), listed.timeIntervalSince(connected), started.timeIntervalSince(listed), s.inbox.video[0].2.timeIntervalSince(started))) }
             try await Task.sleep(nanoseconds: 300_000_000)
         } catch { failed += 1; print("open failed: \(error)") }
     }

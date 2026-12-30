@@ -84,7 +84,7 @@ enum Reader {
     private static func ocr(_ root: AXNode, window w: CGWindow, region: Rect) async throws -> ReadResult {
         let global = Rect(w.frame.x + region.x, w.frame.y + region.y, region.w, region.h)
         if IsSecureEventInputEnabled() || hasSecureField(root, in: global) { throw WireError(.secure, "There’s a password field in view.") }
-        let c = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let c = try await Shareable.content(excludingDesktop: true)
         guard let sw = c.windows.first(where: { $0.windowID == w.id }) else { throw WireError(.notFound, "That window has closed.") }
         let f = SCContentFilter(desktopIndependentWindow: sw), cfg = SCStreamConfiguration(), k = Double(f.pointPixelScale)
         cfg.width = Int(w.frame.w * k); cfg.height = Int(w.frame.h * k); cfg.showsCursor = false; cfg.ignoreShadowsSingleWindow = true

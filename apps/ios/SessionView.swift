@@ -89,7 +89,7 @@ struct SessionView: View {
         }
         .padding(.horizontal, 8).background(.bar)
     }
-    private func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { label(t, i) } }
+    private func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { label(t, i) }.accessibilityIdentifier("bar-\(t)") }
     private func label(_ t: String, _ i: String) -> some View {
         VStack(spacing: 2) { Image(systemName: i).font(.title3); Text(t).font(.caption2) }.frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
     }
