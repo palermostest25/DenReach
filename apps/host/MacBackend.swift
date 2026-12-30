@@ -12,6 +12,7 @@ final class HostSettings: ObservableObject, @unchecked Sendable {
     private func set(_ k: String, _ v: Bool) { objectWillChange.send(); d.set(v, forKey: k) }
     var allowFit: Bool { get { flag("allowFit") } set { set("allowFit", newValue) } }
     var allowAudio: Bool { get { flag("allowAudio") } set { set("allowAudio", newValue) } }
+    var allowUnlock: Bool { get { flag("allowUnlock") } set { set("allowUnlock", newValue) } }
     var folders: [SharedFolder] {
         get { (d.data(forKey: "folders").flatMap { try? JSONDecoder().decode([SharedFolder].self, from: $0) }) ?? [] }
         set { objectWillChange.send(); d.set(try? JSONEncoder().encode(newValue), forKey: "folders") }
@@ -30,8 +31,9 @@ final class MacBackend: HostBackend, @unchecked Sendable {
     }
 
     var capabilities: [String] {
-        [Capability.webrtc, Capability.direct, Capability.files, Capability.ocr] + (settings.allowFit ? [Capability.fit] : []) + (settings.allowAudio ? [Capability.audio] : [])
+        [Capability.webrtc, Capability.direct, Capability.files, Capability.ocr] + (settings.allowFit ? [Capability.fit] : []) + (settings.allowAudio ? [Capability.audio] : []) + (settings.allowUnlock ? [Capability.screenSharing] : [])
     }
+    var screenSharingPort: Int? { settings.allowUnlock ? 5900 : nil }
     var files: FileService { FileService(folders: settings.folders) }
 
     // MARK: State

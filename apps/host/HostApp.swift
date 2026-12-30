@@ -198,6 +198,10 @@ struct SettingsView: View {
             Toggle(isOn: .init(get: { model.settings.allowAudio }, set: { model.settings.allowAudio = $0 })) {
                 Text("Sound"); Text("Your phone can play this Mac’s sound.")
             }
+            Toggle(isOn: .init(get: { model.settings.allowUnlock }, set: { model.settings.allowUnlock = $0 })) {
+                Text("Unlock through Screen Sharing"); Text("When this Mac is locked, your phone can reach macOS Screen Sharing through DenReach’s encrypted connection. You type your Mac name and password on the phone each time. DenReach doesn’t keep them.")
+            }
+            if model.settings.allowUnlock { Button("Turn on Screen Sharing in System Settings…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension")!) } }
         }.formStyle(.grouped)
     }
     private var diagnostics: some View {

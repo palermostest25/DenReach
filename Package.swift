@@ -27,7 +27,11 @@ let package = Package(
             .product(name: "X509", package: "swift-certificates"),
             .product(name: "Crypto", package: "swift-crypto"),
         ]),
-        .target(name: "DenReachHostCore", dependencies: ["DenReachNet"]),
+        .target(name: "DenReachHostCore", dependencies: [
+            "DenReachNet",
+            .product(name: "NIOCore", package: "swift-nio"),
+            .product(name: "NIOPosix", package: "swift-nio"),
+        ]),
         // Command-line client: measures and scripts a real host. Not shipped in the apps.
         .executableTarget(name: "denreach-probe", dependencies: ["DenReachNet"]),
         // Stand-in host for testing clients on Linux. Not shipped.

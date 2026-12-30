@@ -23,7 +23,8 @@ public final class FixtureBackend: HostBackend, @unchecked Sendable {
     public func resizeWindow(_ r: Rect) { lock.withLock { frame = r } }
     var liveFrame: Rect { lock.withLock { frame } }
 
-    public var capabilities: [String] { [Capability.direct, Capability.files, Capability.fit] }
+    public var capabilities: [String] { [Capability.direct, Capability.files, Capability.fit] + (screenSharingPort != nil ? [Capability.screenSharing] : []) }
+    public var screenSharingPort: Int?
     public var files: FileService { FileService(folders: lock.withLock { _folders }) }
     public func state() -> HostState { lock.withLock { _state } }
     public func catalog() async throws -> Catalog {

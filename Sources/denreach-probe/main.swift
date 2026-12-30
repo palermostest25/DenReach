@@ -88,6 +88,35 @@ case "locked":
     do { let _: StreamGeometry = try await s.control.request(T.streamStart, StreamRequest(target: Target(.display, 1), transport: .direct)); check(false, "no capture while locked") } catch { check((error as? WireError)?.code == .locked, "no capture while locked") }
     s.control.close()
 
+#if os(macOS)
+case "unlock":
+    // unlock <user>, password in $MAC_PASSWORD: signs in to Screen Sharing through the host and types at the lock screen.
+    let h = try host(), v = ScreenSharingClient(), pw = ProcessInfo.processInfo.environment["MAC_PASSWORD"] ?? ""
+    let before = try await open()
+    print("before: \(before.control.welcome.state.desktop)")
+    try await v.connect(identity: identity, addresses: h.allAddresses, port: h.port, hello: Hello(role: .screenSharing, device: "Probe", platform: "cli"), pin: { $0 == h.fingerprint }, user: args[1], password: pw)
+    check(v.width > 0, "signed in to macOS Screen Sharing over the paired connection, \(v.width)x\(v.height)")
+    let seen = Inbox(); v.onUpdate = { seen.add(try! Message("u", Empty())) }
+    try await wait("lock screen picture", 15) { !seen.messages.isEmpty }
+    try await Task.sleep(nanoseconds: 2_000_000_000)
+    if args.count > 2 {   // PPM, to look at what the phone would show
+        var d = Data("P6 \(v.width) \(v.height) 255\n".utf8); let p = v.pixels
+        for i in stride(from: 0, to: p.count, by: 4) { d.append(p[i + 2]); d.append(p[i + 1]); d.append(p[i]) }
+        try d.write(to: URL(fileURLWithPath: args[2]))
+    }
+    v.pointer(x: v.width / 2, y: v.height / 2, down: false); v.key(ScreenSharingClient.escapeKey)
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    v.type(pw); v.key(ScreenSharingClient.returnKey)
+    try await wait("the host to report unlocked", 20) { before.inbox.latest(T.state, HostState.self)?.desktop == .ready }
+    check(true, "the Mac is unlocked, and the waiting session was told")
+    v.close()
+    let c: Catalog = try await before.control.request(T.catalog, Empty())
+    check(c.windows.contains { $0.title == "note.txt" }, "same user session, windows still open: \(c.windows.map(\.title))")
+    let _: StreamGeometry = try await before.control.request(T.streamStart, StreamRequest(target: Target(.window, c.windows[0].id), transport: .direct))
+    try await wait("frame", 10) { !before.inbox.video.isEmpty }
+    check(true, "ordinary control resumes"); before.control.close()
+#endif
+
 case "mac-e2e":
     // Expects TextEdit showing a long plain-text file. Uses only what a phone would.
     let s = try await open(), l = s.control
@@ -178,7 +207,8 @@ case "mac-e2e":
         script.arguments = ["-e", "tell application \"TextEdit\" to display dialog \"Delete the draft?\" buttons {\"Keep\", \"Delete\"} default button \"Keep\""]
         script.standardOutput = out
         try script.run(); defer { script.terminate() }
-        try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
+        do { try await wait("dialog", 10) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil } } catch { try await pause(100); print("osascript running: \(script.isRunning)"); throw error }
+        try await wait("dialog", 1) { s.inbox.latest(T.dialog, DialogChanged.self)?.dialog != nil }
         let d = s.inbox.latest(T.dialog, DialogChanged.self)!.dialog!
         print("dialog: \(d.title.debugDescription) \(d.message.debugDescription) \(d.buttons.map(\.title))")
         do { let _: Empty = try await l.request(T.dialogPress, DialogPress(dialog: "wrong", button: 0)); check(false, "stale press refused") } catch { check((error as? WireError)?.code == .stale, "a press for another dialog is refused") }

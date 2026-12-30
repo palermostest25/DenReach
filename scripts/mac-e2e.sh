@@ -10,6 +10,7 @@ for i in $(seq 200); do echo "Line $i the quick brown fox"; done > "$work/note.t
 defaults write com.apple.TextEdit RichText -int 0
 defaults write com.apple.TextEdit NSQuitAlwaysKeepsWindows -bool false
 defaults write app.denreach.host allowFit -bool true
+defaults write app.denreach.host allowUnlock -bool true
 open -a TextEdit "$work/note.txt"; sleep 5
 DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link" \
   "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
@@ -23,7 +24,8 @@ $probe mac-e2e || status=1
 $probe watch 3 "$work/key.h264"
 $probe warm 20
 if [ "${LOCK:-0}" = 1 ]; then
-  echo "== display asleep"; pmset displaysleepnow; sleep 4; $probe warm 1 || status=1
+  # Soon enough that macOS hasn't locked yet: by default it does a few seconds after the display sleeps.
+  echo "== display asleep"; pmset displaysleepnow; sleep 2; $probe warm 1 || status=1
   echo "== locked"
   cat > "$work/lock.swift" <<'S'
 import Foundation
@@ -33,6 +35,11 @@ _ = unsafeBitCast(dlsym(h, "SACLockScreenImmediate"), to: F.self)()
 S
   swiftc "$work/lock.swift" -o "$work/lock" 2>/dev/null && "$work/lock"; sleep 4
   $probe locked || status=1
+  if [ "${UNLOCK:-0}" = 1 ]; then   # CI only: changes the throwaway machine's password and turns on Screen Sharing
+    echo "== unlock through macOS Screen Sharing"
+    MAC_PASSWORD="$MAC_PASSWORD" $probe unlock "$(whoami)" "$work/lockscreen.ppm" || status=1
+    sips -s format png "$work/lockscreen.ppm" --out "$work/lockscreen.png" >/dev/null 2>&1; rm -f "$work/lockscreen.ppm"
+  fi
 fi
 ps -o %cpu=,rss= -p $host | awk '{print "host idle: cpu " $1 "%, memory " $2/1024 " MB"}'
 kill -0 $host 2>/dev/null || { echo "The host crashed"; status=1; }

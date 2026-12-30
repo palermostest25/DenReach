@@ -23,7 +23,15 @@ jobs:
       - run: brew install --quiet xcodegen && scripts/generate-project.sh
       - run: scripts/build.sh host Debug
       - name: Drive a real TextEdit window
-        run: LOCK=1 scripts/mac-e2e.sh
+        run: |
+          # This runner is thrown away afterwards. Give its account a known password and turn on Screen Sharing.
+          export MAC_PASSWORD="ci-$RANDOM$RANDOM"
+          sudo dscl . -passwd /Users/$(whoami) "$MAC_PASSWORD" || sudo sysadminctl -resetPasswordFor $(whoami) -newPassword "$MAC_PASSWORD"
+          sudo launchctl enable system/com.apple.screensharing
+          sudo launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.screensharing.plist || true
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -users $(whoami) -privs -all -restart -agent || true
+          sleep 2; nc -z 127.0.0.1 5900 && echo "Screen Sharing is listening"
+          UNLOCK=1 LOCK=1 scripts/mac-e2e.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: mac-e2e, path: build/e2e }

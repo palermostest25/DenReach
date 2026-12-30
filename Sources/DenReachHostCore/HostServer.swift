@@ -1,6 +1,8 @@
 import DenReachNet
 import DenReachProtocol
 import Foundation
+import NIOCore
+import NIOPosix
 
 /// The Mac side of a session, without any knowledge of networking.
 public protocol HostBackend: AnyObject, Sendable {
@@ -16,6 +18,8 @@ public protocol HostBackend: AnyObject, Sendable {
     func stayAwake(minutes: Int) async throws
     /// The display is asleep and someone is here to look at it.
     func wakeDisplay() async
+    /// Where macOS Screen Sharing listens, if the owner lets paired devices reach it. Only for getting past the lock screen.
+    var screenSharingPort: Int? { get }
     /// Read on every file request, so unsharing a folder takes effect at once.
     var files: FileService { get }
 }
@@ -181,7 +185,11 @@ public final class HostServer: @unchecked Sendable {
             guard device.files else { return refuse(c, WireError(.notAllowed, "Files are turned off for this device on the Mac.")) }
             track(c, fp)
             serveFiles(c, fp)
-        case .screenSharing: refuse(c, WireError(.unsupported, "Not available."))
+        case .screenSharing:
+            guard let port = backend.screenSharingPort else { return refuse(c, WireError(.notAllowed, "Unlocking through Screen Sharing is off in DenReach on the Mac.")) }
+            track(c, fp)
+            do { try await Bridge.start(c, port: port) { self.welcome(c, session: "") } }
+            catch { refuse(c, WireError(.notFound, "Screen Sharing is off in System Settings on the Mac.")) }
         }
     }
 
@@ -418,4 +426,30 @@ final class AsyncGate: @unchecked Sendable {
             if opened { lock.unlock(); k.resume() } else { waiters.append(k); lock.unlock() }
         }
     }
+}
+
+/// Carries bytes between a paired device and Screen Sharing on this Mac, without looking at them.
+private final class Bridge: ChannelInboundHandler, @unchecked Sendable {
+    typealias InboundIn = ByteBuffer
+    let phone: FrameConnection
+    init(_ c: FrameConnection) { phone = c }
+
+    static func start(_ c: FrameConnection, port: Int, ready: () -> Void) async throws {
+        let vnc = try await ClientBootstrap(group: Net.group).connectTimeout(.seconds(3)).channelOption(.autoRead, value: false)
+            .channelInitializer { ch in ch.eventLoop.makeCompletedFuture { try ch.pipeline.syncOperations.addHandler(Bridge(c)) } }
+            .connect(host: "127.0.0.1", port: port).get()
+        c.start(onFrame: { f in
+            if f.kind == .screenSharing { vnc.writeAndFlush(ByteBuffer(bytes: f.data), promise: nil) }
+            else if let m = try? Message(data: f.data) { if m.type == T.ping { c.send(T.pong, Empty()) } else if m.type == T.bye { c.close() } }
+        }, onClose: { vnc.close(promise: nil) })
+        ready()
+        vnc.read()
+    }
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        let ch = context.channel
+        // Reads the next piece only once this one has left, so a slow phone can't fill memory.
+        phone.send(.screenSharing, Data(unwrapInboundIn(data).readableBytesView)).whenComplete { _ in ch.read() }
+    }
+    func channelInactive(context: ChannelHandlerContext) { phone.close() }
+    func errorCaught(context: ChannelHandlerContext, error: Error) { context.close(promise: nil) }
 }

@@ -14,7 +14,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
     private var sender: VideoSender!
     private var capture: SCStream?
     private var last: CVPixelBuffer?
-    private var repeats = 0, repeater: DispatchSourceTimer?, watcher: DispatchSourceTimer?
+    private var repeats = 0, lastFrame = Date.distantPast, repeater: DispatchSourceTimer?, watcher: DispatchSourceTimer?
     private var lastFocus: Focus?, lastDialog: String?
     private let inject = Injector()
     private var stopped = false
@@ -75,7 +75,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.1, repeating: 0.1)
         t.setEventHandler { [weak self] in
-            guard let self, let b = self.last else { return }
+            guard let self, let b = self.last, Date().timeIntervalSince(self.lastFrame) > 0.09 else { return }
             self.repeats += 1
             if self.repeats <= 8 || self.repeats % 10 == 0 { self.sender.send(b, revision: self.geometry.revision) }
         }
@@ -108,7 +108,7 @@ final class WindowStream: NSObject, HostStream, SCStreamOutput, SCStreamDelegate
         let g = geometry
         // A frame from before a resize would be drawn, and tapped, at the wrong size.
         guard CVPixelBufferGetWidth(p) == Int(g.pixels.w), CVPixelBufferGetHeight(p) == Int(g.pixels.h) else { return }
-        last = p; repeats = 0
+        last = p; repeats = 0; lastFrame = Date()
         sender.send(p, revision: g.revision)
     }
     func stream(_ s: SCStream, didStopWithError e: Error) {

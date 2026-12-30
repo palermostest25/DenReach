@@ -162,7 +162,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         disconnect()
         val h = PairedHost(l.welcome.host, l.fingerprint.hex(), l.welcome.addresses, port, if (own) addresses else emptyList())
         save(hosts.filter { it.fingerprint != h.fingerprint } + h); current = h.fingerprint; prefs.edit().putString("host", current).apply()
-        suspended = false; pairing = null; adopt(l); refresh()
+        suspended = false; adopt(l)
+        viewModelScope.launch { refresh() }   // not in the pairing screen’s scope, which is about to go away
+        pairing = null
     }
     fun forget(h: PairedHost) { if (h == host) disconnect(); save(hosts - h); if (hosts.isNotEmpty()) connect() else status = Status.Locked }
 }

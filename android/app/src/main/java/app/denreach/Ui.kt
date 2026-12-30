@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -231,12 +233,12 @@ private enum class Page { Home, Files, Settings }
     var typing by remember { mutableStateOf(false) }; var mods by remember { mutableStateOf(emptySet<String>()) }
     var apps by remember { mutableStateOf(false) }; var read by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }
     var canvas by remember { mutableStateOf<CanvasView?>(null) }
-    val hardware = LocalContext.current.resources.configuration.let { it.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY && it.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO }
+    val screen = LocalConfiguration.current
     BackHandler { model.leaveSession() }
     val ime = WindowInsets.isImeVisible()
     LaunchedEffect(ime) { if (!ime) typing = false }
     Surface(Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.safeDrawingPadding()) {
-        val wide = maxWidth >= 720.dp && maxHeight >= 480.dp
+        val wide = maxWidth >= 720.dp && screen.screenHeightDp >= 480   // not maxHeight, which shrinks when the keyboard opens
         Row {
             // A tablet has room for the Mac's Dock beside the window.
             if (wide) Column(Modifier.fillMaxHeight().width(80.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -251,7 +253,7 @@ private enum class Page { Home, Files, Settings }
                     if (!s.following && s.focus?.rect != null && !s.trackpad) SmallFloatingActionButton({ s.returnToFocus() }, Modifier.align(Alignment.BottomEnd).padding(10.dp).sizeIn(48.dp, 48.dp)) { Icon(Icons.Outlined.TextFields, "Return to the text cursor") }
                     s.toast?.let { Surface(Modifier.align(Alignment.TopCenter).padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite }, CircleShape, tonalElevation = 6.dp) { Text(it, Modifier.padding(16.dp, 10.dp)) } }
                 }
-                if (ime && !hardware) KeyRow(canvas, mods, { mods = it }, { compose = true }) { canvas?.keyboard(false) }
+                if (ime) KeyRow(canvas, mods, { mods = it }, { compose = true }) { canvas?.keyboard(false) }
                 else Strip(model, s, wide, { apps = true }, { typing = true; canvas?.keyboard(true) }, { read = true }, { compose = true })
             }
         }
@@ -282,7 +284,7 @@ private enum class Page { Home, Files, Settings }
                 model.catalog?.displays?.forEach { d -> entry(d.name, Icons.Outlined.DesktopWindows) { model.open(d) } }
                 HorizontalDivider()
                 entry("Copy from Mac", Icons.Outlined.ContentCopy) { s.getClipboard(c) }; entry("Send to Mac", Icons.Outlined.ContentPasteGo) { s.sendClipboard(c) }
-                if ("audio" in model.capabilities) entry(if (s.sound) "Turn sound off" else "Play Mac’s sound", Icons.AutoMirrored.Outlined.Article) { s.toggleSound() }
+                if ("audio" in model.capabilities) entry(if (s.sound) "Turn sound off" else "Play Mac’s sound", Icons.AutoMirrored.Outlined.VolumeUp) { s.toggleSound() }
             } }
     }
 }

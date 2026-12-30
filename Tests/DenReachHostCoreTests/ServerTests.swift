@@ -2,6 +2,8 @@
 import DenReachNet
 import DenReachProtocol
 import DenReachTesting
+import NIOCore
+import NIOPosix
 import XCTest
 
 /// Everything here runs over real TLS connections on localhost.
@@ -234,6 +236,25 @@ final class ServerTests: XCTestCase {
         f.close()
     }
     final class Box<V>: @unchecked Sendable { var value: V? }
+
+    func testScreenSharingBridgeIsOptInAndRevocable() async throws {
+        let id = try await paired()
+        await fails(.notAllowed) { _ = try await self.open(id, .screenSharing) }
+        // Any local server will do. This one repeats what it hears.
+        let echo = try await ServerBootstrap(group: Net.group).childChannelInitializer { ch in ch.eventLoop.makeCompletedFuture { try ch.pipeline.syncOperations.addHandler(Echo()) } }.bind(host: "127.0.0.1", port: 0).get()
+        backend.screenSharingPort = echo.localAddress!.port!
+        let got = expectation(description: "echo"), closed = expectation(description: "closed")
+        let l = try await open(id, .screenSharing, onFrame: { if $0.kind == .screenSharing, $0.data == Data("hi".utf8) { got.fulfill() } }, onClose: { _ in closed.fulfill() })
+        try await l.connection.send(.screenSharing, Data("hi".utf8)).get()
+        await fulfillment(of: [got], timeout: 3)
+        await server.revoke(id.fingerprint)
+        await fulfillment(of: [closed], timeout: 3)
+        try await echo.close()
+        backend.screenSharingPort = 1
+        try await pair(id)
+        await fails(.notFound) { _ = try await self.open(id, .screenSharing) }
+    }
+    final class Echo: ChannelInboundHandler { typealias InboundIn = ByteBuffer; func channelRead(context: ChannelHandlerContext, data: NIOAny) { context.writeAndFlush(data, promise: nil) } }
 
     func testFilesPermissionIsSeparateAndLive() async throws {
         let id = try await paired()
