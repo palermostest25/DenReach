@@ -12,6 +12,10 @@ Reach your own Mac from your phone or tablet, one readable window at a time. You
 
 Needs macOS 14.4, iOS or iPadOS 17, or Android 10. This is an early version. Read the test results before you rely on it away from home.
 
+<img src="docs/images/demo.gif" width="260" alt="Opening a TextEdit window on an iPhone, typing in it, reading its text, composing a reply and opening a file"> <img src="docs/images/ipad.png" width="560" alt="The iPad app: home, a window, and Read">
+
+Screenshots from the iPhone and iPad simulators, connected to a real Mac app. The steps are shown at a fixed pace, not at real speed. [More](docs/images)
+
 ## Build
 
 ```sh

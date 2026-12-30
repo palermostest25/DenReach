@@ -63,7 +63,7 @@ jobs:
           scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }} && exit 0
           echo "::warning::The first run failed. Its screenshots are in first/."
           mv build/ios-e2e build/first
-          scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }}; code=$?
+          code=0; scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }} || code=$?
           mv build/first build/ios-e2e/first; exit $code
       - uses: actions/upload-artifact@v7
         if: always()

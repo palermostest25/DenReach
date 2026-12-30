@@ -7,6 +7,9 @@ work="$PWD/build/ios-e2e"; rm -rf "$work"; mkdir -p "$work/state" "$work/Shared"
 for i in $(seq 200); do echo "Line $i the quick brown fox"; done > "$work/note.txt"
 echo "An export from the Mac" > "$work/Shared/export.txt"
 defaults write com.apple.TextEdit RichText -int 0
+# A copy left open by an earlier run would, rightly, complain that its file has changed.
+pkill -x TextEdit && sleep 2; rm -rf ~/Library/Containers/com.apple.TextEdit/Data/Library/Autosave\ Information ~/Library/Saved\ Application\ State/com.apple.TextEdit.savedState 2>/dev/null
+defaults write com.apple.TextEdit NSQuitAlwaysKeepsWindows -bool false
 defaults write app.denreach.host folders -data "$(printf '[{"id":"s","url":"file://%s/"}]' "$work/Shared" | xxd -p | tr -d '\n')"
 open -a TextEdit "$work/note.txt"; sleep 4
 xcrun simctl boot "$device" 2>/dev/null; xcrun simctl bootstatus "$device" >/dev/null

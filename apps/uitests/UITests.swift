@@ -71,6 +71,8 @@ final class UITests: XCTestCase {
         tap(app.buttons["Window"])
 
         tap(app.buttons["More"]); sleep(1); shot("8 menu")
+        // Losing the connection closes the menu. The app comes back by itself; a person would open the menu again.
+        if !app.buttons["Overview"].waitForExistence(timeout: 20) { print("MEASURE the menu closed, opening it again"); shot("8b menu gone"); tap(app.buttons["More"]) }
         tap(app.buttons["Overview"]); sleep(1); shot("9 overview")
         // The iPad's Dock rail has macOS's own app called Apps as well.
         tap(app.buttons["bar-Apps"].firstMatch); sleep(2); shot("10 apps"); tap(app.buttons["Done"])

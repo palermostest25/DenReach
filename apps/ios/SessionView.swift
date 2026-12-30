@@ -337,14 +337,20 @@ struct DialogView: View {
     let dialog: Dialog
     var body: some View {
         VStack(spacing: 14) {
-            Text(dialog.title).font(.headline).multilineTextAlignment(.center)
-            if !dialog.message.isEmpty { ScrollView { Text(dialog.message).multilineTextAlignment(.center) }.frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true) }
+            // macOS titles can run to several lines. The words scroll; the buttons always stay in view.
+            ViewThatFits(in: .vertical) { words; ScrollView { words } }
             ForEach(dialog.buttons) { b in
                 if b.isDefault { Button { session.press(dialog, b) } label: { Text(b.title).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
                 else { Button { session.press(dialog, b) } label: { Text(b.title).frame(maxWidth: .infinity) }.buttonStyle(.bordered) }
             }
             Button("Show it in the window") { session.dialog = nil }.font(.callout)
         }
-        .controlSize(.large).padding(24).presentationDetents([.medium])
+        .controlSize(.large).padding(24).presentationDetents([.medium, .large])
+    }
+    private var words: some View {
+        VStack(spacing: 14) {
+            Text(dialog.title).font(.headline)
+            if !dialog.message.isEmpty { Text(dialog.message) }
+        }.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
     }
 }
