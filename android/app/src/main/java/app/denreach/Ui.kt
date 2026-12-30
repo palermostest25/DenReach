@@ -351,7 +351,7 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
 /** Inserting and pressing Return are separate. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ComposeSheet(model: AppModel, s: SessionModel, done: () -> Unit) {
-    var text by remember { mutableStateOf("") }; var inserted by remember { mutableStateOf(false) }; var checking by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    val field = remember { androidx.compose.foundation.text.input.TextFieldState() }; val text = field.text.toString(); var inserted by remember { mutableStateOf(false) }; var checking by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun insert(t: String) { busy = true; checking = false; scope.launch { try { s.insert(t); inserted = true } catch (e: WireError) { model.report(e); done() }; busy = false } }
     ModalBottomSheet(done, sheetState = rememberModalBottomSheetState(true)) { Column(Modifier.padding(16.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
@@ -361,7 +361,7 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
         } else {
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus), label = { Text("Text for ${s.title}") }, textStyle = LocalTextStyle.current.copy(fontFamily = if (s.isTerminal) FontFamily.Monospace else FontFamily.Default),
+            OutlinedTextField(field, Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus), label = { Text("Text for ${s.title}") }, textStyle = LocalTextStyle.current.copy(fontFamily = if (s.isTerminal) FontFamily.Monospace else FontFamily.Default),
                 keyboardOptions = if (s.isTerminal) KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Password) else KeyboardOptions(KeyboardCapitalization.Sentences))
             if (s.focus?.editable != true) Text("Tap a text field on the Mac first.", style = MaterialTheme.typography.bodySmall)
             if (checking) {
