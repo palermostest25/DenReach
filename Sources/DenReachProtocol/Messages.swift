@@ -281,7 +281,7 @@ public struct ReadResult: Codable, Hashable, Sendable {
     public init(source: Source, text: String, monospaced: Bool, partial: Bool) { self.source = source; self.text = text; self.monospaced = monospaced; self.partial = partial }
 }
 
-public struct Dialog: Codable, Hashable, Sendable {
+public struct Dialog: Codable, Hashable, Identifiable, Sendable {
     public struct Button: Codable, Hashable, Identifiable, Sendable {
         public var id: Int
         public var title: String

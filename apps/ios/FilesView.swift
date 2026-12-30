@@ -43,7 +43,7 @@ import SwiftUI
             defer { transfer = nil }
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
-                func attempt(_ v: String?) async throws {
+                @MainActor func attempt(_ v: String?) async throws {
                     try await open().download(r, to: partial, version: v, onVersion: { v, size in try? Data(v.utf8).write(to: versionFile); transfer?.total = size }, progress: { [weak self] n in Task { @MainActor in self?.transfer?.done = n } })
                 }
                 let v = FileManager.default.fileExists(atPath: partial.path) ? try? String(contentsOf: versionFile, encoding: .utf8) : nil
