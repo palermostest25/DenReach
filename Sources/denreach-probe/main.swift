@@ -24,24 +24,6 @@ final class Inbox: @unchecked Sendable {
     func latest<B: Decodable>(_ t: String, _: B.Type) -> B? { messages.last { $0.type == t }.flatMap { try? $0.decode() } }
     func count(_ t: String) -> Int { messages.filter { $0.type == t }.count }
 }
-#if os(macOS)
-import AppKit
-/// Shows what Accessibility says about an app's windows, to explain a failed check. Used with this script's own test windows.
-func dumpWindows(_ app: String) {
-    guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: app).first?.processIdentifier else { return print("not running") }
-    func get(_ e: AXUIElement, _ a: String) -> CFTypeRef? { var v: CFTypeRef?; let r = AXUIElementCopyAttributeValue(e, a as CFString, &v); if r != .success, a == kAXWindowsAttribute { print("windows: error \(r.rawValue)") }; return v }
-    func show(_ e: AXUIElement, _ d: Int) {
-        guard d < 7 else { return }
-        print(String(repeating: "  ", count: d), get(e, kAXRoleAttribute) ?? "?" as CFString, get(e, kAXSubroleAttribute) ?? "" as CFString, "modal", get(e, kAXModalAttribute) ?? "-" as CFString, "title", get(e, kAXTitleAttribute) ?? "-" as CFString, "value", String("\(get(e, kAXValueAttribute) ?? "-" as CFString)".prefix(40)))
-        for c in (get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(12) { show(c, d + 1) }
-    }
-    print("trusted \(AXIsProcessTrusted())"); for w in get(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] ?? [] { show(w, 0) }
-    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-    for w in list.prefix(12) { print(w["kCGWindowOwnerName"] ?? "", w["kCGWindowLayer"] ?? "", w["kCGWindowName"] ?? "", w["kCGWindowBounds"] ?? "") }
-}
-#else
-func dumpWindows(_ app: String) {}
-#endif
 struct Session { var control: HostLink; var media: HostLink; var inbox: Inbox }
 
 func host() throws -> PairedHost { try JSONDecoder().decode(PairedHost.self, from: Data(contentsOf: hostFile)) }

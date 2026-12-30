@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 work="$PWD/build/e2e"; rm -rf "$work"; mkdir -p "$work/state"
-swift build --product denreach-probe 2>&1 | tail -1
+swift build --product denreach-probe > "$work/build.log" 2>&1 || { grep -A4 "error:" "$work/build.log" | head -40; exit 1; }
 probe=".build/debug/denreach-probe"; export DENREACH_PROBE="$work/probe"
 for i in $(seq 200); do echo "Line $i the quick brown fox"; done > "$work/note.txt"
 defaults write com.apple.TextEdit RichText -int 0
