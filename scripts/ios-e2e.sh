@@ -18,6 +18,8 @@ DENREACH_STATE="$work/state" DENREACH_AUTOPAIR=1 DENREACH_LINK_FILE="$work/link"
   "build/dd/Build/Products/Debug/DenReach.app/Contents/MacOS/DenReach" > "$work/host.log" 2>&1 &
 host=$!
 for _ in $(seq 40); do [ -s "$work/link" ] && break; sleep 0.5; done
+# The test asks for the Mac to stop answering for a while, as one that is overloaded or out of reach does.
+( while kill -0 $host 2>/dev/null; do if rm "$work/link.freeze" 2>/dev/null; then kill -STOP $host; sleep 20; kill -CONT $host; fi; sleep 0.5; done ) &
 # Where the app spends its time, so a hang can be explained afterwards. SAMPLE=1 turns it on.
 if [ "${SAMPLE:-0}" = 1 ]; then
   mkdir -p "$work/samples"

@@ -76,7 +76,8 @@ import SwiftUI
         Hello(role: role, device: Self.deviceName, platform: UIDevice.current.userInterfaceIdiom == .pad ? "ipados" : "ios", session: role == .media ? link?.welcome.session : nil, takeover: takeover ? true : nil)
     }
 
-    func connect(takeover: Bool = false) {
+    /// `tries` is more than one after a connection is lost, when the way back may take a moment to appear.
+    func connect(takeover: Bool = false, tries: Int = 1) {
         guard let host else { return }
         connectTask?.cancel()
         link?.close(); link = nil
@@ -103,7 +104,10 @@ import SwiftUI
                 case .unpaired, .revoked, .notAllowed, .permission, .version, .rateLimited: status = .refused((error as! WireError).message)
                 default:
                     if (error as NSError).domain == "com.apple.LocalAuthentication" { status = .locked }
-                    else { status = .unreachable("The Mac may be asleep, off, or on a network this phone can’t reach.") }
+                    else if tries > 1 {
+                        try? await Task.sleep(for: .seconds(2))
+                        if !Task.isCancelled { connect(tries: tries - 1) }
+                    } else { status = .unreachable("The Mac may be asleep, off, or on a network this phone can’t reach.") }
                 }
             }
         }
@@ -127,8 +131,8 @@ import SwiftUI
         link = nil; catalog = nil
         if let s = session { resumeTarget = (s.app, s.window); s.end(); session = nil }
         if let e { resumeTarget = nil; status = e.code == .busy ? .busy(e.message) : .refused(e.message); return }
-        // One automatic attempt, for a Wi-Fi to cellular change. Nothing typed is ever sent again.
-        connect()
+        // For a change of network, or a Mac too busy to answer for a moment. Nothing typed is ever sent again.
+        connect(tries: 4)
     }
 
     private func received(_ m: Message) {

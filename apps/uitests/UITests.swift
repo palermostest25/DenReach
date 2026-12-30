@@ -66,7 +66,6 @@ final class UITests: XCTestCase {
 
         tap(app.buttons["Read"]); sleep(3); shot("7 read")
         XCTAssert(app.textViews["reader"].waitForExistence(timeout: 30), "Read shows text"); shot("7b read")
-        for t in app.textViews.allElementsBoundByIndex { print("MEASURE text view '\(t.identifier)' has \((t.value as? String ?? "").count) characters") }
         let read = app.textViews["reader"]
         XCTAssert((read.value as? String ?? "").localizedCaseInsensitiveContains("typed from the phone"), "the Mac has the text: \(read.value ?? "")")
         tap(app.buttons["Window"])
@@ -94,6 +93,16 @@ final class UITests: XCTestCase {
             let reopened = NSPredicate { _, _ in let v = direct.exists ? direct.value as? String ?? "" : ""; return v != before && v.contains("first frame") }
             let ok = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: reopened, object: nil)], timeout: 60) == .completed
             print("MEASURE after losing the video connection: '\(before)' became '\(direct.exists ? direct.value ?? "" : "nothing")'"); shot("13b reopened"); XCTAssert(ok, "video opens again")
+        }
+
+        // The Mac stops answering for 20 seconds. The app has to notice, keep trying, and come back to the window.
+        if let drop = ProcessInfo.processInfo.environment["DENREACH_DROP"] {
+            let began = Date()
+            XCTAssert(FileManager.default.createFile(atPath: drop.replacingOccurrences(of: ".drop", with: ".freeze"), contents: nil))
+            let noticed = app.buttons["bar-Keyboard"].waitForNonExistence(timeout: 40); shot("13c frozen")
+            print("MEASURE frozen Mac noticed: \(noticed) after \(Date().timeIntervalSince(began)) s"); XCTAssert(noticed, "the app notices")
+            let back = app.buttons["bar-Keyboard"].waitForExistence(timeout: 90) && see("considered", within: 60); shot("13d back")
+            print("MEASURE back in the window: \(back) after \(Date().timeIntervalSince(began)) s"); XCTAssert(back, "comes back by itself")
         }
 
         XCUIDevice.shared.press(.home); sleep(2); app.activate()

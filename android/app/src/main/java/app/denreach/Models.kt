@@ -78,7 +78,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         l.onMessage = { m -> viewModelScope.launch(Dispatchers.Main.immediate) { received(m) } }
         l.onClose = { e -> viewModelScope.launch { closed(l, e) } }
     }
-    fun connect(takeover: Boolean = false) {
+    /** `tries` is more than one after a connection is lost, when the way back may take a moment to appear. */
+    fun connect(takeover: Boolean = false, tries: Int = 1) {
         val h = host ?: return
         job?.cancel(); link?.let { link = null; it.close() }
         status = Status.Connecting
@@ -95,7 +96,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     if (same != null) open(same) else if (app.isNotEmpty()) open(app)
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                val w = e as? WireError; why = w?.message ?: ""
+                val w = e as? WireError
+                if (tries > 1 && w?.code !in setOf("busy", "locked", "unpaired", "revoked", "notAllowed", "permission", "version", "rateLimited")) { delay(2000); connect(tries = tries - 1); return@launch }
+                why = w?.message ?: ""
                 status = when (w?.code) { "busy" -> Status.Busy; "locked" -> Status.Locked; "unpaired", "revoked", "notAllowed", "permission", "version", "rateLimited" -> Status.Refused; else -> { why = "The Mac may be asleep, off, or on a network this device can’t reach."; Status.Unreachable } }
             }
         }
@@ -110,7 +113,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         link = null; catalog = null
         session?.let { resume = it.app to it.window; it.end() }; session = null
         if (e != null) { resume = null; why = e.message; status = if (e.code == "busy") Status.Busy else Status.Refused; return }
-        connect()   // once, for a change of network. Nothing typed is ever sent again.
+        connect(tries = 4)   // for a change of network, or a Mac too busy to answer for a moment. Nothing typed is ever sent again.
     }
     private fun received(m: Message) {
         if (m.type != "state") { session?.received(m); return }
