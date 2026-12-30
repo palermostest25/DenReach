@@ -1,0 +1,23 @@
+name: Repeat a simulator test
+# For failures that only happen sometimes. Run by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      device: { default: "iPad Pro 11-inch (M5)" }
+      transport: { default: direct }
+permissions: { contents: read }
+jobs:
+  repeat:
+    name: Run ${{ matrix.n }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install --quiet xcodegen && scripts/generate-project.sh
+      - run: scripts/build.sh host Debug
+      - run: scripts/ios-e2e.sh "$DEVICE" "$TRANSPORT"
+        env: { DEVICE: "${{ inputs.device }}", TRANSPORT: "${{ inputs.transport }}" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "run ${{ matrix.n }}", path: build/ios-e2e }
