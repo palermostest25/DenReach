@@ -77,7 +77,7 @@ final class UITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); shot("11 landscape"); XCUIDevice.shared.orientation = .portrait; sleep(1)
 
         tap(app.buttons["Keyboard"])
-        let compose = app.buttons["Compose"].firstMatch
+        let compose = app.buttons.matching(NSPredicate(format: "label == 'Compose'")).firstMatch
         let there = compose.waitForExistence(timeout: 30); if !there { shot("11b no keyboard"); print(app.debugDescription) }
         XCTAssert(there, "the key row is showing"); compose.tap()
         let box = app.textViews["composer"]; XCTAssert(box.waitForExistence(timeout: 30)); box.typeText("A considered reply"); shot("12 compose")
@@ -97,12 +97,18 @@ final class UITests: XCTestCase {
 
         // The Mac stops answering for 20 seconds. The app has to notice, keep trying, and come back to the window.
         if let drop = ProcessInfo.processInfo.environment["DENREACH_DROP"] {
+            // On an iPhone, Compose is on the key row.
+            let again = app.buttons.matching(NSPredicate(format: "label == 'Compose'")).firstMatch
+            if !again.waitForExistence(timeout: 5) { tap(app.buttons["Keyboard"]) }
+            tap(again)
+            let draft = app.textViews["composer"]; XCTAssert(draft.waitForExistence(timeout: 30)); draft.typeText("Half a thought")
             let began = Date()
             XCTAssert(FileManager.default.createFile(atPath: drop.replacingOccurrences(of: ".drop", with: ".freeze"), contents: nil))
-            let noticed = app.buttons["bar-Keyboard"].waitForNonExistence(timeout: 40); shot("13c frozen")
+            let noticed = draft.waitForNonExistence(timeout: 40); shot("13c frozen")
             print("MEASURE frozen Mac noticed: \(noticed) after \(Date().timeIntervalSince(began)) s"); XCTAssert(noticed, "the app notices")
-            let back = app.buttons["bar-Keyboard"].waitForExistence(timeout: 90) && see("considered", within: 60); shot("13d back")
-            print("MEASURE back in the window: \(back) after \(Date().timeIntervalSince(began)) s"); XCTAssert(back, "comes back by itself")
+            let back = draft.waitForExistence(timeout: 90) && (draft.value as? String) == "Half a thought"; shot("13d back")
+            print("MEASURE back in the window: \(back) after \(Date().timeIntervalSince(began)) s"); XCTAssert(back, "comes back by itself, with the draft")
+            tap(app.buttons["Cancel"]); XCTAssert(see("considered", within: 60), "and the picture is there")
         }
 
         XCUIDevice.shared.press(.home); sleep(2); app.activate()

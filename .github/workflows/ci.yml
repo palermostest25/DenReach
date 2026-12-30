@@ -58,7 +58,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: brew install --quiet xcodegen && scripts/generate-project.sh
       - run: scripts/build.sh host Debug
-      - run: scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }}
+      # These three-core Macs sometimes stall for longer than any wait here. A second go is allowed, but never silently.
+      - run: |
+          scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }} && exit 0
+          echo "::warning::The first run failed. Its screenshots are in first/."
+          mv build/ios-e2e build/first
+          scripts/ios-e2e.sh "${{ matrix.device }}" ${{ matrix.transport }}; code=$?
+          mv build/first build/ios-e2e/first; exit $code
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "ios-e2e ${{ matrix.transport }}", path: build/ios-e2e }

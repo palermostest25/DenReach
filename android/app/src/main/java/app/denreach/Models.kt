@@ -129,6 +129,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { for (a in c.apps) if (a.id !in icons) runCatching { l.request<AppRef, Icon>("icon", AppRef(a.id)) }.getOrNull()?.let { i -> BitmapFactory.decodeByteArray(i.png, 0, i.png.size)?.let { icons[a.id] = it } } }
         } catch (e: Exception) { if (link === l) report(e) }
     }
+    /** Text being composed, so losing the connection doesn't lose it. Only ever in memory, and never sent by itself. */
+    class Draft(val app: String, var text: String, var open: Boolean)
+    var draft: Draft? = null
     fun report(e: Throwable) { if (e !is CancellationException) notice = e.message ?: "Something went wrong." }
 
     /** Opens a fresh connection and waits for a decoded picture by each kind of video. A working connection alone proves little. */

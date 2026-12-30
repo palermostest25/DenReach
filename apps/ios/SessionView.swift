@@ -24,6 +24,9 @@ struct SessionView: View {
         }
         .sheet(item: $session.dialog) { DialogView(session: session, dialog: $0) }
         .statusBarHidden(typing)
+        // Back after a lost connection: carry on composing where it stopped.
+        .onAppear { if let d = model.draft, d.open, d.app == session.app { sheet = .compose } }
+        .onChange(of: sheet) { _, s in if model.session === session, s != .compose { model.draft?.open = false } }
     }
     @Environment(\.horizontalSizeClass) private var width
     private var wide: Bool { width == .regular && UIDevice.current.userInterfaceIdiom == .pad }
@@ -311,7 +314,7 @@ struct ComposeView: View {
             }
             .padding().navigationTitle(session.isTerminal ? "Command" : "Compose").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.draft = nil; dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { if !inserted { Button("Insert") { if session.isTerminal, PasteRisk.needsPreview(text) { checking = true } else { insert(text) } }.disabled(text.isEmpty || busy) } }
             }
             .confirmationDialog("This has line breaks. In a terminal each one can run a command.", isPresented: $checking, titleVisibility: .visible) {
@@ -319,9 +322,14 @@ struct ComposeView: View {
                 Button("Insert as it is", role: .destructive) { insert(text) }
             }
         }
-        .presentationDetents([.medium, .large]).onAppear { focused = true }
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            if let d = model.draft, d.app == session.app { text = d.text }
+            model.draft = .init(app: session.app, text: text, open: true); focused = true
+        }
+        .onChange(of: text) { _, t in if !inserted { model.draft?.text = t } }
     }
-    private func insert(_ s: String) { busy = true; Task { do { try await session.insert(s); inserted = true; focused = false } catch { model.report(error); dismiss() }; busy = false } }
+    private func insert(_ s: String) { busy = true; Task { do { try await session.insert(s); model.draft = nil; inserted = true; focused = false } catch { model.report(error); dismiss() }; busy = false } }
 }
 
 struct DialogView: View {

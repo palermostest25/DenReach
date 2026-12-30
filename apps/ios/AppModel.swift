@@ -42,6 +42,9 @@ import SwiftUI
     /// What was open when the app went to the background.
     private var resumeTarget: (app: String, window: WindowInfo?)?
     private var wasSuspended = true
+    /// Text being composed, so losing the connection doesn't lose it. Only ever in memory, and never sent by itself.
+    struct Draft { var app: String, text: String, open: Bool }
+    var draft: Draft?
     private var linkNumber = 0, issued = 0
 
     var host: PairedHost? { hosts.first { $0.id.base64URL == currentID } ?? hosts.first }

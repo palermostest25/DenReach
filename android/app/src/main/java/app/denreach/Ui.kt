@@ -236,7 +236,7 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SessionScreen(model: AppModel, s: SessionModel) {
     var typing by remember { mutableStateOf(false) }; var mods by remember { mutableStateOf(emptySet<String>()) }
-    var apps by remember { mutableStateOf(false) }; var read by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf(false) }; var read by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(model.draft?.let { it.open && it.app == s.app } == true) }
     var canvas by remember { mutableStateOf<CanvasView?>(null) }
     val screen = LocalConfiguration.current
     BackHandler { model.leaveSession() }
@@ -272,7 +272,7 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
     } }
     if (apps) ModalBottomSheet({ apps = false }) { Switcher(model, s) { apps = false } }
     if (read) ReadScreen(model, s) { read = false }
-    if (compose) ComposeSheet(model, s) { compose = false }
+    if (compose) ComposeSheet(model, s) { model.draft?.open = false; compose = false }
     s.dialog?.let { d -> AlertDialog({ s.dialog = null }, title = { Text(d.title) }, text = { Text(d.message) },
         confirmButton = { Column(horizontalAlignment = Alignment.End) { d.buttons.forEach { b -> if (b.isDefault) Button({ s.press(d, b) }) { Text(b.title) } else TextButton({ s.press(d, b) }) { Text(b.title) } }; TextButton({ s.dialog = null }) { Text("Show it in the window") } } }) }
 }
@@ -357,9 +357,9 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
 /** Inserting and pressing Return are separate. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ComposeSheet(model: AppModel, s: SessionModel, done: () -> Unit) {
-    val field = remember { androidx.compose.foundation.text.input.TextFieldState() }; val text = field.text.toString(); var inserted by remember { mutableStateOf(false) }; var checking by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    val field = remember { androidx.compose.foundation.text.input.TextFieldState(model.draft?.takeIf { it.app == s.app }?.text ?: "") }; val text = field.text.toString(); var inserted by remember { mutableStateOf(false) }; var checking by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun insert(t: String) { busy = true; checking = false; scope.launch { try { s.insert(t); inserted = true } catch (e: WireError) { model.report(e); done() }; busy = false } }
+    fun insert(t: String) { busy = true; checking = false; scope.launch { try { s.insert(t); model.draft = null; inserted = true } catch (e: WireError) { model.report(e); done() }; busy = false } }
     ModalBottomSheet(done, sheetState = rememberModalBottomSheetState(true)) { Column(Modifier.padding(16.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
         if (inserted) {
             Text("Inserted, not sent", style = MaterialTheme.typography.titleLarge); Text("Look at it on the Mac, then press Return there if you’re ready.")
@@ -367,6 +367,8 @@ private enum class Page { Home, Files, Settings, Away, Unlock }
         } else {
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
+            // Kept when swiped away, too: the next Compose for this app starts with it.
+            LaunchedEffect(Unit) { val d = AppModel.Draft(s.app, text, true).also { model.draft = it }; snapshotFlow { field.text.toString() }.collect { d.text = it } }
             OutlinedTextField(field, Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus), label = { Text("Text for ${s.title}") }, textStyle = LocalTextStyle.current.copy(fontFamily = if (s.isTerminal) FontFamily.Monospace else FontFamily.Default),
                 keyboardOptions = if (s.isTerminal) KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Password) else KeyboardOptions(KeyboardCapitalization.Sentences))
             if (s.focus?.editable != true) Text("Tap a text field on the Mac first.", style = MaterialTheme.typography.bodySmall)
